@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Membership ID Scanner</title>
+  <!-- html5-qrcode library for live camera & gallery file scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-elevated: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.16);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 16px 40px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .badge-permanent {
+      font-size: 0.72rem;
+      background: var(--card-elevated);
+      color: #34d399;
+      border: 1px solid #10b98144;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Scanner Viewport */
+    #reader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #020617;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    #reader video {
+      border-radius: 10px;
+      object-fit: cover;
+    }
+
+    .placeholder-cam {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    button, .file-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s, transform 0.05s;
+      text-align: center;
+    }
+
+    button:active, .file-btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--card-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      color: #fca5a5;
+      border: 1px solid #ef444455;
+    }
+
+    .btn-success {
+      background: var(--success-bg);
+      color: #6ee7b7;
+      border: 1px solid #10b98155;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    /* Manual input fallback */
+    .manual-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    input[type="text"], input[type="number"], select {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      width: 100%;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    /* Status Alert Banner */
+    .status-box {
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .status-box.ok {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid var(--success);
+    }
+
+    .status-box.dup {
+      display: block;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger);
+    }
+
+    .status-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .status-tag {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ok .status-tag { color: #34d399; }
+    .dup .status-tag { color: #f87171; }
+
+    .status-code {
+      font-size: 1.25rem;
+      font-weight: 800;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+
+    .status-meta {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .status-actions {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Cooldown Settings */
+    .setting-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .setting-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.2s;
+      border-radius: 34px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Stats & History */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-pill {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .stat-lbl {
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .history-list {
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .history-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .history-item.is-dup {
+      border-left: 3px solid var(--danger);
+    }
+
+    .history-item.is-ok {
+      border-left: 3px solid var(--success);
+    }
+
+    .h-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.92rem;
+      word-break: break-all;
+    }
+
+    .h-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .h-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      margin-left: 6px;
+    }
+
+    .h-badge.dup {
+      background: var(--danger-bg);
+      color: #f87171;
+    }
+
+    .h-badge.ok {
+      background: var(--success-bg);
+      color: #34d399;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 20px 0;
+    }
+
+    #file-scanner-hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Membership ID Log</h1>
+    <span class="badge-permanent">Local Storage Saved</span>
+  </header>
+
+  <!-- Live Status Banner -->
+  <div id="status-box" class="status-box">
+    <div class="status-header">
+      <span class="status-tag" id="status-tag">RECORDED</span>
+      <span style="font-size:0.75rem; color:var(--muted);" id="status-time"></span>
+    </div>
+    <div class="status-code" id="status-code">---</div>
+    <div class="status-meta" id="status-meta"></div>
+    <div class="status-actions" id="status-actions"></div>
+  </div>
+
+  <!-- Scanner Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Scan or Import Barcode</span>
+      <span id="cam-status" style="font-size:0.72rem; color:var(--muted);">Camera Idle</span>
+    </div>
+
+    <div id="reader">
+      <div class="placeholder-cam" id="cam-placeholder">
+        Tap <b>Start Camera</b> to scan live, or <b>From Gallery</b> to pick a screenshot/photo.
+      </div>
+    </div>
+    <div id="file-scanner-hidden"></div>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="btn-toggle-cam" onclick="toggleCamera()">Start Camera</button>
+      <label class="file-btn btn-secondary" for="gallery-input">
+        From Gallery
+      </label>
+      <input type="file" id="gallery-input" accept="image/*" onchange="handleGalleryUpload(event)" />
+    </div>
+
+    <div class="manual-row">
+      <input type="text" id="manual-id" placeholder="Or type Membership ID manually..." onkeydown="if(event.key==='Enter') submitManual()" />
+      <button class="btn-secondary" onclick="submitManual()" style="width:auto; white-space:nowrap;">Log ID</button>
+    </div>
+  </div>
+
+  <!-- Cooldown & Duplicate Rules Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Cooldown & Duplicate Rules</span>
+      <span id="cooldown-summary" style="color:#60a5fa; font-size:0.75rem;">Active</span>
+    </div>
+
+    <div class="toggle-row" style="margin-top:0; padding-top:0; border-top:none; margin-bottom:10px;">
+      <div>
+        <div style="font-size:0.88rem; font-weight:600;">Enable Duplicate Cooldown</div>
+        <div style="font-size:0.75rem; color:var(--muted);">Flag if same ID scans within window</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="cooldown-enabled" checked onchange="saveSettings()" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-grid" id="cooldown-inputs">
+      <div>
+        <label class="setting-label" for="cooldown-preset">Preset Rule</label>
+        <select id="cooldown-preset" onchange="applyPreset()">
+          <option value="weekly">Same Calendar Week (Mon–Sun)</option>
+          <option value="hours">Custom Hours</option>
+          <option value="days">Custom Days</option>
+          <option value="minutes">Custom Minutes</option>
+          <option value="forever">Permanent (1x Only, No Repeat)</option>
+        </select>
+      </div>
+      <div id="custom-duration-wrap" style="display:none;">
+        <label class="setting-label" for="cooldown-value" id="cooldown-value-label">Duration</label>
+        <input type="number" id="cooldown-value" min="1" value="24" onchange="saveSettings()" />
+      </div>
+    </div>
+  </div>
+
+  <!-- History & Storage Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Saved History (Phone Storage)</span>
+      <span id="storage-count" style="font-size:0.75rem; color:var(--muted);">0 logs</span>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-pill">
+        <div class="stat-val" id="stat-total">0</div>
+        <div class="stat-lbl">Total Scans</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-val" id="stat-unique" style="color:#34d399;">0</div>
+        <div class="stat-lbl">Unique IDs</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-val" id="stat-dups" style="color:#f87171;">0</div>
+        <div class="stat-lbl">Flagged Dups</div>
+      </div>
+    </div>
+
+    <input type="text" id="search-input" placeholder="Search Membership ID..." oninput="renderHistory()" />
+
+    <div class="btn-row-3">
+      <button class="btn-secondary btn-sm" onclick="exportCSV()">Export CSV</button>
+      <button class="btn-secondary btn-sm" onclick="exportJSONBackup()">Backup JSON</button>
+      <button class="btn-danger btn-sm" onclick="clearAllHistory()">Clear All</button>
+    </div>
+
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+<script>
+  // Permanent Local Storage Keys on Phone
+  const STORAGE_KEY_LOGS = "membership_scanner_logs_v1";
+  const STORAGE_KEY_SETTINGS = "membership_scanner_settings_v1";
+
+  let logs = [];
+  let settings = {
+    enabled: true,
+    preset: "weekly", // weekly | hours | days | minutes | forever
+    value: 24
+  };
+
+  let html5QrCode = null;
+  let isCameraRunning = false;
+  let lastScannedBuffer = { code: null, time: 0 };
+
+  // Initialize App
+  window.addEventListener("DOMContentLoaded", () => {
+    loadData();
+    requestPersistentStorage();
+    renderSettingsUI();
+    renderHistory();
+  });
+
+  // Request browser persistent storage so phone OS doesn't auto-evict localStorage
+  async function requestPersistentStorage() {
+    if (navigator.storage && navigator.storage.persist) {
+      try {
+        await navigator.storage.persist();
+      } catch (e) {}
+    }
+  }
+
+  function loadData() {
+    try {
+      const rawLogs = localStorage.getItem(STORAGE_KEY_LOGS);
+      if (rawLogs) logs = JSON.parse(rawLogs);
+    } catch (e) {
+      console.error("Failed to load logs", e);
+      logs = [];
+    }
+
+    try {
+      const rawSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+      if (rawSettings) settings = { ...settings, ...JSON.parse(rawSettings) };
+    } catch (e) {
+      console.error("Failed to load settings", e);
+    }
+  }
+
+  function persistLogs() {
+    localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+    renderHistory();
+  }
+
+  function saveSettings() {
+    settings.enabled = document.getElementById("cooldown-enabled").checked;
+    settings.preset = document.getElementById("cooldown-preset").value;
+    const val = parseInt(document.getElementById("cooldown-value").value, 10);
+    settings.value = isNaN(val) || val < 1 ? 1 : val;
+
+    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    renderSettingsUI();
+  }
+
+  function applyPreset() {
+    const preset = document.getElementById("cooldown-preset").value;
+    if (preset === "hours") document.getElementById("cooldown-value").value = 24;
+    if (preset === "days") document.getElementById("cooldown-value").value = 7;
+    if (preset === "minutes") document.getElementById("cooldown-value").value = 30;
+    saveSettings();
+  }
+
+  function renderSettingsUI() {
+    document.getElementById("cooldown-enabled").checked = settings.enabled;
+    document.getElementById("cooldown-preset").value = settings.preset;
+    document.getElementById("cooldown-value").value = settings.value;
+
+    const inputsWrap = document.getElementById("cooldown-inputs");
+    const customWrap = document.getElementById("custom-duration-wrap");
+    const label = document.getElementById("cooldown-value-label");
+    const summary = document.getElementById("cooldown-summary");
+
+    inputsWrap.style.opacity = settings.enabled ? "1" : "0.45";
+    inputsWrap.style.pointerEvents = settings.enabled ? "auto" : "none";
+
+    if (["hours", "days", "minutes"].includes(settings.preset)) {
+      customWrap.style.display = "block";
+      label.textContent = settings.preset.charAt(0).toUpperCase() + settings.preset.slice(1);
+    } else {
+      customWrap.style.display = "none";
+    }
+
+    if (!settings.enabled) {
+      summary.textContent = "OFF (No Cooldown)";
+      summary.style.color = "#94a3b8";
+    } else {
+      summary.style.color = "#60a5fa";
+      if (settings.preset === "weekly") summary.textContent = "Same Week (Mon–Sun)";
+      else if (settings.preset === "forever") summary.textContent = "Permanent (1x Only)";
+      else summary.textContent = `${settings.value} ${settings.preset}`;
+    }
+  }
+
+  // ISO Week helper (Monday to Sunday)
+  function getWeekKey(timestamp) {
+    const d = new Date(timestamp);
+    const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = date.getUTCDay() || 7;
+    date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+    return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+  }
+
+  // Check if a membership ID violates cooldown against existing valid/non-cleared entries
+  function checkCooldown(memberId, nowTs) {
+    if (!settings.enabled) return { isDuplicate: false, previousLog: null, remainingText: "" };
+
+    // Find most recent active (non-cooldown-exempt) log for this ID
+    const matching = logs.filter(
+      (item) => item.id.toLowerCase() === memberId.toLowerCase() && !item.cooldownCleared
+    );
+
+    if (matching.length === 0) {
+      return { isDuplicate: false, previousLog: null, remainingText: "" };
+    }
+
+    const latest = matching[0]; // logs are stored newest-first
+    const elapsedMs = nowTs - latest.timestamp;
+
+    if (settings.preset === "forever") {
+      return {
+        isDuplicate: true,
+        previousLog: latest,
+        remainingText: "Already registered once (permanent lock)."
+      };
+    }
+
+    if (settings.preset === "weekly") {
+      if (getWeekKey(nowTs) === getWeekKey(latest.timestamp)) {
+        return {
+          isDuplicate: true,
+          previousLog: latest,
+          remainingText: `Already scanned in week ${getWeekKey(nowTs)}.`
+        };
+      }
+      return { isDuplicate: false, previousLog: latest, remainingText: "" };
+    }
+
+    let windowMs = 0;
+    if (settings.preset === "minutes") windowMs = settings.value * 60 * 1000;
+    if (settings.preset === "hours") windowMs = settings.value * 60 * 60 * 1000;
+    if (settings.preset === "days") windowMs = settings.value * 24 * 60 * 60 * 1000;
+
+    if (elapsedMs < windowMs) {
+      const remMs = windowMs - elapsedMs;
+      const remMins = Math.ceil(remMs / 60000);
+      const remHrs = (remMs / 3600000).toFixed(1);
+      const remLabel = remMins < 60 ? `${remMins} min(s)` : `${remHrs} hr(s)`;
+      return {
+        isDuplicate: true,
+        previousLog: latest,
+        remainingText: `Cooldown active: ${remLabel} remaining.`
+      };
+    }
+
+    return { isDuplicate: false, previousLog: latest, remainingText: "" };
+  }
+
+  // Process any scanned/uploaded/typed barcode
+  function processMembershipId(rawCode, source = "Camera") {
+    const cleanId = String(rawCode || "").trim();
+    if (!cleanId) return;
+
+    const nowTs = Date.now();
+    // Prevent accidental double-trigger within 1.8 seconds from live camera frames
+    if (
+      source === "Camera" &&
+      lastScannedBuffer.code === cleanId &&
+      nowTs - lastScannedBuffer.time < 1800
+    ) {
+      return;
+    }
+    lastScannedBuffer = { code: cleanId, time: nowTs };
+
+    const check = checkCooldown(cleanId, nowTs);
+    const entry = {
+      uid: "log_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
+      id: cleanId,
+      timestamp: nowTs,
+      source: source,
+      isDuplicate: check.isDuplicate,
+      cooldownCleared: false
+    };
+
+    logs.unshift(entry);
+    persistLogs();
+    showStatusBanner(entry, check);
+    playBeep(!check.isDuplicate);
+  }
+
+  function showStatusBanner(entry, check) {
+    const box = document.getElementById("status-box");
+    const tag = document.getElementById("status-tag");
+    const timeEl = document.getElementById("status-time");
+    const codeEl = document.getElementById("status-code");
+    const metaEl = document.getElementById("status-meta");
+    const actionsEl = document.getElementById("status-actions");
+
+    box.className = "status-box " + (entry.isDuplicate ? "dup" : "ok");
+    tag.textContent = entry.isDuplicate ? "DUPLICATE FLAGGED" : "VALID & SAVED";
+    timeEl.textContent = `${formatDateTime(entry.timestamp)} (${entry.source})`;
+    codeEl.textContent = entry.id;
+    actionsEl.innerHTML = "";
+
+    if (entry.isDuplicate && check.previousLog) {
+      metaEl.innerHTML = `
+        <b>Previous Scan:</b> ${formatDateTime(check.previousLog.timestamp)} via ${check.previousLog.source}<br/>
+        ${check.remainingText}
+      `;
+
+      // Button 1: Remove Cooldown for this Membership ID
+      const btnRemoveCd = document.createElement("button");
+      btnRemoveCd.className = "btn-success btn-sm";
+      btnRemoveCd.textContent = "Remove Cooldown for This ID";
+      btnRemoveCd.onclick = () => removeCooldownForId(entry.id, entry.uid);
+      actionsEl.appendChild(btnRemoveCd);
+
+      // Button 2: Delete this duplicate log entry
+      const btnDel = document.createElement("button");
+      btnDel.className = "btn-secondary btn-sm";
+      btnDel.textContent = "Discard This Scan";
+      btnDel.onclick = () => {
+        deleteLog(entry.uid);
+        box.style.display = "none";
+      };
+      actionsEl.appendChild(btnDel);
+    } else {
+      metaEl.textContent = "Membership ID permanently saved to phone storage.";
+    }
+  }
+
+  // Remove cooldown for a specific Membership ID so it is no longer blocked
+  function removeCooldownForId(memberId, currentEntryUid = null) {
+    logs.forEach((item) => {
+      if (item.id.toLowerCase() === memberId.toLowerCase()) {
+        item.cooldownCleared = true;
+        if (item.uid === currentEntryUid) {
+          item.isDuplicate = false;
+        }
+      }
+    });
+    persistLogs();
+
+    const box = document.getElementById("status-box");
+    box.className = "status-box ok";
+    document.getElementById("status-tag").textContent = "COOLDOWN REMOVED";
+    document.getElementById("status-meta").textContent =
+      `Cooldown cleared for ${memberId}. Future scans will pass normally.`;
+    document.getElementById("status-actions").innerHTML = "";
+  }
+
+  function deleteLog(uid) {
+    logs = logs.filter((item) => item.uid !== uid);
+    persistLogs();
+  }
+
+  function clearAllHistory() {
+    if (!logs.length) return;
+    if (confirm("Delete all saved Membership ID logs from this phone?")) {
+      logs = [];
+      persistLogs();
+      document.getElementById("status-box").style.display = "none";
+    }
+  }
+
+  // Camera Scanner Controls
+  async function toggleCamera() {
+    const btn = document.getElementById("btn-toggle-cam");
+    const statusLbl = document.getElementById("cam-status");
+    const placeholder = document.getElementById("cam-placeholder");
+
+    if (isCameraRunning && html5QrCode) {
+      try {
+        await html5QrCode.stop();
+        await html5QrCode.clear();
+      } catch (e) {}
+      isCameraRunning = false;
+      btn.textContent = "Start Camera";
+      btn.className = "btn-primary";
+      statusLbl.textContent = "Camera Idle";
+      if (placeholder) placeholder.style.display = "block";
+      return;
+    }
+
+    try {
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+      if (placeholder) placeholder.style.display = "none";
+      statusLbl.textContent = "Starting...";
+
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        {
+          fps: 12,
+          qrbox: { width: 250, height: 150 },
+          aspectRatio: 1.333
+        },
+        (decodedText) => {
+          processMembershipId(decodedText, "Camera");
+        },
+        () => {}
+      );
+
+      isCameraRunning = true;
+      btn.textContent = "Stop Camera";
+      btn.className = "btn-danger";
+      statusLbl.textContent = "Scanning Live";
+    } catch (err) {
+      alert("Camera access failed. Ensure HTTPS or localhost is used, or use 'From Gallery'.\n\nDetails: " + err);
+      statusLbl.textContent = "Camera Error";
+      if (placeholder) placeholder.style.display = "block";
+    }
+  }
+
+  // Gallery / Image Upload Scanner
+  async function handleGalleryUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Pause live camera temporarily if running so Html5Qrcode file scanner doesn't conflict
+    const wasRunning = isCameraRunning;
+    if (wasRunning) {
+      await toggleCamera();
+    }
+
+    const fileScanner = new Html5Qrcode("file-scanner-hidden");
+    try {
+      const decodedText = await fileScanner.scanFile(file, true);
+      processMembershipId(decodedText, "Gallery");
+    } catch (err) {
+      alert("No barcode or QR code detected in that image. Try cropping closer to the barcode.");
+    } finally {
+      fileScanner.clear();
+      event.target.value = "";
+      if (wasRunning) {
+        toggleCamera();
+      }
+    }
+  }
+
+  function submitManual() {
+    const input = document.getElementById("manual-id");
+    const val = input.value.trim();
+    if (!val) return;
+    processMembershipId(val, "Manual");
+    input.value = "";
+  }
+
+  // Render History & Stats
+  function renderHistory() {
+    const listEl = document.getElementById("history-list");
+    const query = document.getElementById("search-input").value.trim().toLowerCase();
+
+    const filtered = query
+      ? logs.filter((item) => item.id.toLowerCase().includes(query))
+      : logs;
+
+    // Update stats
+    const uniqueSet = new Set(logs.map((l) => l.id.toLowerCase()));
+    const dupCount = logs.filter((l) => l.isDuplicate).length;
+
+    document.getElementById("stat-total").textContent = logs.length;
+    document.getElementById("stat-unique").textContent = uniqueSet.size;
+    document.getElementById("stat-dups").textContent = dupCount;
+    document.getElementById("storage-count").textContent = `${logs.length} logs`;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">No membership scans logged yet.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const badgeHtml = item.isDuplicate
+          ? `<span class="h-badge dup">Duplicate</span>`
+          : item.cooldownCleared
+          ? `<span class="h-badge ok">Cooldown Cleared</span>`
+          : `<span class="h-badge ok">Valid</span>`;
+
+        const resetBtn = item.isDuplicate
+          ? `<button class="btn-success btn-sm" onclick="removeCooldownForId('${escapeHtml(item.id)}', '${item.uid}')">Clear CD</button>`
+          : "";
+
+        return `
+          <div class="history-item ${item.isDuplicate ? "is-dup" : "is-ok"}">
+            <div style="min-width:0; flex:1;">
+              <div class="h-code">${escapeHtml(item.id)} ${badgeHtml}</div>
+              <div class="h-sub">${formatDateTime(item.timestamp)} • ${escapeHtml(item.source)}</div>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              ${resetBtn}
+              <button class="btn-secondary btn-sm" onclick="deleteLog('${item.uid}')" title="Delete">✕</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Export CSV for Excel/Reporting
+  function exportCSV() {
+    if (!logs.length) return alert("No logs to export.");
+    const headers = ["Membership_ID", "Date_Time", "ISO_Timestamp", "Source", "Status", "Cooldown_Cleared"];
+    const rows = logs.map((l) => [
+      `"${l.id.replace(/"/g, '""')}"`,
+      `"${formatDateTime(l.timestamp)}"`,
+      `"${new Date(l.timestamp).toISOString()}"`,
+      `"${l.source}"`,
+      `"${l.isDuplicate ? "DUPLICATE" : "VALID"}"`,
+      `"${l.cooldownCleared ? "YES" : "NO"}"`
+    ]);
+    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    downloadFile(csvContent, `membership_logs_${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
+  }
+
+  // Export JSON Backup
+  function exportJSONBackup() {
+    if (!logs.length) return alert("No logs to backup.");
+    const dataStr = JSON.stringify({ exportedAt: new Date().toISOString(), settings, logs }, null, 2);
+    downloadFile(dataStr, `membership_backup_${new Date().toISOString().slice(0, 10)}.json`, "application/json");
+  }
+
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function formatDateTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  // Audio feedback beep (Web Audio API - works offline)
+  function playBeep(isSuccess) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isSuccess ? "sine" : "sawtooth";
+      osc.frequency.setValueAtTime(isSuccess ? 880 : 240, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (isSuccess ? 0.14 : 0.35));
+    } catch (e) {}
+  }
+</script>
+</body>
+</html>
