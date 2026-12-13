@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Membership ID Scanner</title>
-  <!-- html5-qrcode library for live camera & gallery file scanning -->
+  <!-- html5-qrcode library for live camera & gallery barcode scanning -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Tesseract.js for OCR text recognition fallback on gallery images (e.g., ID00000000) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -165,6 +167,18 @@
       border: 1px solid #10b98155;
     }
 
+    .btn-next-guest {
+      background: #10b981;
+      color: #022c22;
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 13px 16px;
+      width: 100%;
+      border-radius: 12px;
+      margin-top: 6px;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
     .btn-sm {
       padding: 6px 10px;
       font-size: 0.78rem;
@@ -259,6 +273,105 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
+    }
+
+    /* Modal Popup Overlay for Successful Scan -> Next Guest */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 9999;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .modal-card {
+      background: var(--card);
+      border: 2px solid var(--success);
+      border-radius: 18px;
+      padding: 22px 18px;
+      width: 100%;
+      max-width: 390px;
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-card.dup-mode {
+      border-color: var(--danger);
+    }
+
+    .modal-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 900;
+      background: var(--success-bg);
+      color: #34d399;
+      border: 1px solid var(--success);
+    }
+
+    .modal-card.dup-mode .modal-icon {
+      background: var(--danger-bg);
+      color: #f87171;
+      border-color: var(--danger);
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: #34d399;
+    }
+
+    .modal-card.dup-mode .modal-title {
+      color: #f87171;
+    }
+
+    .modal-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.35rem;
+      font-weight: 800;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin: 10px 0;
+      word-break: break-all;
+      color: #fff;
+    }
+
+    .modal-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+
+    /* OCR Processing Toast */
+    .ocr-progress {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--warning-bg);
+      border: 1px solid var(--warning);
+      border-radius: 10px;
+      font-size: 0.82rem;
+      color: #fcd34d;
+      text-align: center;
+      font-weight: 600;
     }
 
     /* Cooldown Settings */
@@ -448,16 +561,20 @@
   <!-- Scanner Card -->
   <div class="card">
     <div class="card-title">
-      <span>Scan or Import Barcode</span>
+      <span>Scan or Import Barcode / ID</span>
       <span id="cam-status" style="font-size:0.72rem; color:var(--muted);">Camera Idle</span>
     </div>
 
     <div id="reader">
       <div class="placeholder-cam" id="cam-placeholder">
-        Tap <b>Start Camera</b> to scan live, or <b>From Gallery</b> to pick a screenshot/photo.
+        Tap <b>Start Camera</b> to scan live, or <b>From Gallery</b> to read barcode or <b>ID00000000</b> text.
       </div>
     </div>
     <div id="file-scanner-hidden"></div>
+
+    <div class="ocr-progress" id="ocr-progress">
+      Barcode not detected — reading ID text (ID00000000) from image...
+    </div>
 
     <div class="btn-row">
       <button class="btn-primary" id="btn-toggle-cam" onclick="toggleCamera()">Start Camera</button>
@@ -542,6 +659,18 @@
     <div class="history-list" id="history-list"></div>
   </div>
 
+  <!-- Pop-up Modal After Scan ("Next Guest") -->
+  <div class="modal-overlay" id="scan-modal">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-icon" id="modal-icon">✓</div>
+      <div class="modal-title" id="modal-title">Guest Logged!</div>
+      <div class="modal-id" id="modal-id">ID00000000</div>
+      <div class="modal-sub" id="modal-sub">Saved to history. Ready for the next guest.</div>
+      <div id="modal-extra-actions" style="display:flex; gap:8px; justify-content:center; margin-bottom:10px; flex-wrap:wrap;"></div>
+      <button class="btn-next-guest" onclick="handleNextGuest()">Next Guest →</button>
+    </div>
+  </div>
+
 <script>
   // Permanent Local Storage Keys on Phone
   const STORAGE_KEY_LOGS = "membership_scanner_logs_v1";
@@ -556,6 +685,8 @@
 
   let html5QrCode = null;
   let isCameraRunning = false;
+  let scanPausedForModal = false;
+  let resumeCameraOnNextGuest = false;
   let lastScannedBuffer = { code: null, time: 0 };
 
   // Initialize App
@@ -566,7 +697,6 @@
     renderHistory();
   });
 
-  // Request browser persistent storage so phone OS doesn't auto-evict localStorage
   async function requestPersistentStorage() {
     if (navigator.storage && navigator.storage.persist) {
       try {
@@ -580,16 +710,13 @@
       const rawLogs = localStorage.getItem(STORAGE_KEY_LOGS);
       if (rawLogs) logs = JSON.parse(rawLogs);
     } catch (e) {
-      console.error("Failed to load logs", e);
       logs = [];
     }
 
     try {
       const rawSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
       if (rawSettings) settings = { ...settings, ...JSON.parse(rawSettings) };
-    } catch (e) {
-      console.error("Failed to load settings", e);
-    }
+    } catch (e) {}
   }
 
   function persistLogs() {
@@ -657,11 +784,9 @@
     return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
   }
 
-  // Check if a membership ID violates cooldown against existing valid/non-cleared entries
   function checkCooldown(memberId, nowTs) {
     if (!settings.enabled) return { isDuplicate: false, previousLog: null, remainingText: "" };
 
-    // Find most recent active (non-cooldown-exempt) log for this ID
     const matching = logs.filter(
       (item) => item.id.toLowerCase() === memberId.toLowerCase() && !item.cooldownCleared
     );
@@ -670,7 +795,7 @@
       return { isDuplicate: false, previousLog: null, remainingText: "" };
     }
 
-    const latest = matching[0]; // logs are stored newest-first
+    const latest = matching[0];
     const elapsedMs = nowTs - latest.timestamp;
 
     if (settings.preset === "forever") {
@@ -712,17 +837,18 @@
     return { isDuplicate: false, previousLog: latest, remainingText: "" };
   }
 
-  // Process any scanned/uploaded/typed barcode
+  // Process any scanned/uploaded/typed barcode or OCR ID
   function processMembershipId(rawCode, source = "Camera") {
+    if (scanPausedForModal && source === "Camera") return;
+
     const cleanId = String(rawCode || "").trim();
     if (!cleanId) return;
 
     const nowTs = Date.now();
-    // Prevent accidental double-trigger within 1.8 seconds from live camera frames
     if (
       source === "Camera" &&
       lastScannedBuffer.code === cleanId &&
-      nowTs - lastScannedBuffer.time < 1800
+      nowTs - lastScannedBuffer.time < 2000
     ) {
       return;
     }
@@ -742,6 +868,85 @@
     persistLogs();
     showStatusBanner(entry, check);
     playBeep(!check.isDuplicate);
+
+    // Pause live camera while modal is open so it doesn't keep scanning behind popup
+    if (isCameraRunning && html5QrCode) {
+      scanPausedForModal = true;
+      try {
+        html5QrCode.pause(true);
+        document.getElementById("cam-status").textContent = "Paused (Tap Next Guest)";
+      } catch (e) {}
+    }
+
+    showNextGuestModal(entry, check);
+  }
+
+  function showNextGuestModal(entry, check) {
+    const modal = document.getElementById("scan-modal");
+    const card = document.getElementById("modal-card");
+    const icon = document.getElementById("modal-icon");
+    const title = document.getElementById("modal-title");
+    const idEl = document.getElementById("modal-id");
+    const sub = document.getElementById("modal-sub");
+    const extraActions = document.getElementById("modal-extra-actions");
+
+    idEl.textContent = entry.id;
+    extraActions.innerHTML = "";
+
+    if (entry.isDuplicate && check.previousLog) {
+      card.classList.add("dup-mode");
+      icon.textContent = "!";
+      title.textContent = "Duplicate Flagged!";
+      sub.innerHTML = `Previously scanned on <b>${formatDateTime(check.previousLog.timestamp)}</b> (${check.previousLog.source}).<br/>${check.remainingText}`;
+
+      const btnClear = document.createElement("button");
+      btnClear.className = "btn-success btn-sm";
+      btnClear.textContent = "Remove Cooldown for This ID";
+      btnClear.onclick = () => {
+        removeCooldownForId(entry.id, entry.uid);
+        card.classList.remove("dup-mode");
+        icon.textContent = "✓";
+        title.textContent = "Cooldown Removed & Valid!";
+        sub.textContent = `Cooldown cleared for ${entry.id}. Tap Next Guest to continue.`;
+        extraActions.innerHTML = "";
+      };
+      extraActions.appendChild(btnClear);
+
+      const btnDiscard = document.createElement("button");
+      btnDiscard.className = "btn-secondary btn-sm";
+      btnDiscard.textContent = "Discard Scan";
+      btnDiscard.onclick = () => {
+        deleteLog(entry.uid);
+        document.getElementById("status-box").style.display = "none";
+        handleNextGuest();
+      };
+      extraActions.appendChild(btnDiscard);
+    } else {
+      card.classList.remove("dup-mode");
+      icon.textContent = "✓";
+      title.textContent = "Scan Successful!";
+      sub.textContent = `Logged via ${entry.source} at ${formatDateTime(entry.timestamp)}.`;
+    }
+
+    modal.classList.add("show");
+  }
+
+  async function handleNextGuest() {
+    document.getElementById("scan-modal").classList.remove("show");
+    scanPausedForModal = false;
+
+    if (resumeCameraOnNextGuest) {
+      resumeCameraOnNextGuest = false;
+      await toggleCamera();
+      return;
+    }
+
+    if (isCameraRunning && html5QrCode) {
+      try {
+        html5QrCode.resume();
+        document.getElementById("cam-status").textContent = "Scanning Live";
+      } catch (e) {}
+    }
   }
 
   function showStatusBanner(entry, check) {
@@ -764,14 +969,12 @@
         ${check.remainingText}
       `;
 
-      // Button 1: Remove Cooldown for this Membership ID
       const btnRemoveCd = document.createElement("button");
       btnRemoveCd.className = "btn-success btn-sm";
       btnRemoveCd.textContent = "Remove Cooldown for This ID";
       btnRemoveCd.onclick = () => removeCooldownForId(entry.id, entry.uid);
       actionsEl.appendChild(btnRemoveCd);
 
-      // Button 2: Delete this duplicate log entry
       const btnDel = document.createElement("button");
       btnDel.className = "btn-secondary btn-sm";
       btnDel.textContent = "Discard This Scan";
@@ -785,7 +988,6 @@
     }
   }
 
-  // Remove cooldown for a specific Membership ID so it is no longer blocked
   function removeCooldownForId(memberId, currentEntryUid = null) {
     logs.forEach((item) => {
       if (item.id.toLowerCase() === memberId.toLowerCase()) {
@@ -831,6 +1033,7 @@
         await html5QrCode.clear();
       } catch (e) {}
       isCameraRunning = false;
+      scanPausedForModal = false;
       btn.textContent = "Start Camera";
       btn.className = "btn-primary";
       statusLbl.textContent = "Camera Idle";
@@ -859,6 +1062,7 @@
       );
 
       isCameraRunning = true;
+      scanPausedForModal = false;
       btn.textContent = "Stop Camera";
       btn.className = "btn-danger";
       statusLbl.textContent = "Scanning Live";
@@ -869,28 +1073,89 @@
     }
   }
 
-  // Gallery / Image Upload Scanner
+  // Extract ID00000000 pattern from OCR text
+  function extractMembershipIdFromText(rawText) {
+    if (!rawText) return null;
+    // Normalize common OCR confusions around "ID" prefix (e.g., 1D00000000 or lD00000000 -> ID00000000)
+    const normalized = rawText
+      .toUpperCase()
+      .replace(/\b[1IL]D\s*([0-9]{5,14})\b/g, "ID$1")
+      .replace(/ID\s+([0-9]{5,14})/g, "ID$1");
+
+    // Primary match: "ID" followed by digits (e.g. ID00000000)
+    const idMatch = normalized.match(/\bID[0-9]{5,14}\b/);
+    if (idMatch) return idMatch[0];
+
+    // Secondary match: "ID" followed by alphanumeric code
+    const alphaMatch = normalized.match(/\bID[A-Z0-9]{5,14}\b/);
+    if (alphaMatch) return alphaMatch[0];
+
+    return null;
+  }
+
+  // OCR Fallback using Tesseract.js when barcode cannot be decoded from gallery image
+  async function runOcrFallback(file) {
+    const progressEl = document.getElementById("ocr-progress");
+    progressEl.style.display = "block";
+    progressEl.textContent = "Barcode unreadable — scanning text for ID00000000...";
+
+    try {
+      if (typeof Tesseract === "undefined") {
+        throw new Error("OCR library unavailable offline.");
+      }
+      const result = await Tesseract.recognize(file, "eng", {
+        logger: (m) => {
+          if (m.status === "recognizing text") {
+            const pct = Math.round((m.progress || 0) * 100);
+            progressEl.textContent = `Reading ID text from image... ${pct}%`;
+          }
+        }
+      });
+
+      const text = result && result.data ? result.data.text : "";
+      const extractedId = extractMembershipIdFromText(text);
+      return extractedId;
+    } finally {
+      progressEl.style.display = "none";
+    }
+  }
+
+  // Gallery / Image Upload Scanner (1. Barcode Scan -> 2. OCR Text Recognition Fallback)
   async function handleGalleryUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    // Pause live camera temporarily if running so Html5Qrcode file scanner doesn't conflict
     const wasRunning = isCameraRunning;
     if (wasRunning) {
       await toggleCamera();
     }
 
     const fileScanner = new Html5Qrcode("file-scanner-hidden");
+    let detectedId = null;
+    let scanMethod = "Gallery Barcode";
+
     try {
-      const decodedText = await fileScanner.scanFile(file, true);
-      processMembershipId(decodedText, "Gallery");
-    } catch (err) {
-      alert("No barcode or QR code detected in that image. Try cropping closer to the barcode.");
+      detectedId = await fileScanner.scanFile(file, true);
+    } catch (barcodeErr) {
+      // Barcode failed -> Fallback to OCR text recognition for "ID00000000"
+      try {
+        detectedId = await runOcrFallback(file);
+        scanMethod = "Gallery Text OCR";
+      } catch (ocrErr) {
+        console.error("OCR error:", ocrErr);
+      }
     } finally {
-      fileScanner.clear();
+      try { fileScanner.clear(); } catch (e) {}
       event.target.value = "";
+    }
+
+    if (detectedId) {
+      if (wasRunning) resumeCameraOnNextGuest = true;
+      processMembershipId(detectedId, scanMethod);
+    } else {
+      alert("Could not detect a barcode or an ID text (e.g., ID00000000) in that image. Try cropping closer or enter it manually.");
       if (wasRunning) {
-        toggleCamera();
+        await toggleCamera();
       }
     }
   }
@@ -912,7 +1177,6 @@
       ? logs.filter((item) => item.id.toLowerCase().includes(query))
       : logs;
 
-    // Update stats
     const uniqueSet = new Set(logs.map((l) => l.id.toLowerCase()));
     const dupCount = logs.filter((l) => l.isDuplicate).length;
 
@@ -954,7 +1218,6 @@
       .join("");
   }
 
-  // Export CSV for Excel/Reporting
   function exportCSV() {
     if (!logs.length) return alert("No logs to export.");
     const headers = ["Membership_ID", "Date_Time", "ISO_Timestamp", "Source", "Status", "Cooldown_Cleared"];
@@ -970,7 +1233,6 @@
     downloadFile(csvContent, `membership_logs_${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
   }
 
-  // Export JSON Backup
   function exportJSONBackup() {
     if (!logs.length) return alert("No logs to backup.");
     const dataStr = JSON.stringify({ exportedAt: new Date().toISOString(), settings, logs }, null, 2);
@@ -1010,7 +1272,6 @@
       .replace(/'/g, "&#039;");
   }
 
-  // Audio feedback beep (Web Audio API - works offline)
   function playBeep(isSuccess) {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
