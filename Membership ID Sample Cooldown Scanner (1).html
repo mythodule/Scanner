@@ -1,0 +1,1962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SampleGuard — 7-Day Membership Cooldown Scanner</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter & JetBrains Mono for crisp IDs/timestamps -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- html5-qrcode library for 1D & 2D barcode scanning via phone camera -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- QRCode.js for generating instant Booth Room join QR codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+      <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-2.5">
+    <div class="max-w-lg mx-auto space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <!-- Barcode Shield SVG -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8M10 8v8M14 8v8M17 8v8" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-extrabold tracking-tight text-white leading-tight">SampleGuard</h1>
+            <button id="btn-open-cooldown" type="button"
+              class="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 transition truncate">
+              <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 3" />
+              </svg>
+              <span id="active-rule-label" class="truncate">Active Rule: 7 Days Cooldown</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Sound & Haptic Toggle -->
+          <button id="btn-sound-toggle" type="button" aria-label="Toggle Sound Alerts"
+            class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-700/80"
+            title="Toggle Audio Feedback">
+            <svg id="icon-sound-on" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+            </svg>
+            <svg id="icon-sound-off" class="w-4 h-4 text-slate-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+            </svg>
+          </button>
+
+          <!-- Cooldown Rules Modal Trigger -->
+          <button id="btn-cooldown-modal" type="button"
+            class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-amber-300 border border-slate-700/80"
+            title="Manage Cooldown Rules">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+          </button>
+
+          <!-- Share Booth / Sync Modal Trigger -->
+          <button id="btn-open-share" type="button"
+            class="px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 transition text-xs font-bold text-white flex items-center gap-1 shadow">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Share</span>
+          </button>
+
+          <!-- CSV Backup Menu Trigger -->
+          <button id="btn-open-data" type="button"
+            class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-700/80"
+            title="CSV Export / Import & Data Tools">
+            <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Multi-Device Sync Status Bar -->
+      <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800/90 text-[11px]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+          <span id="sync-status-text" class="font-semibold text-slate-300 truncate">Connecting live sync...</span>
+        </div>
+        <button id="btn-room-badge" type="button"
+          class="font-mono font-bold text-sky-400 hover:text-sky-300 bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 rounded-md shrink-0">
+          Room: <span id="header-room-code">EVENT-BOOTH-1</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 w-full max-w-lg mx-auto px-4 pt-3 pb-10 space-y-4">
+
+    <!-- Live Counters Strip -->
+    <section aria-label="Booth Metrics" class="grid grid-cols-3 gap-2.5">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <p class="text-[11px] font-medium text-slate-400">Approved Total</p>
+        <p id="stat-approved-total" class="text-xl font-extrabold text-emerald-400 font-mono mt-0.5">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <p class="text-[11px] font-medium text-slate-400">Given Today</p>
+        <p id="stat-approved-today" class="text-xl font-extrabold text-white font-mono mt-0.5">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <p class="text-[11px] font-medium text-slate-400">Blocked Dupes</p>
+        <p id="stat-blocked-total" class="text-xl font-extrabold text-rose-400 font-mono mt-0.5">0</p>
+      </div>
+    </section>
+
+    <!-- Result Banner (Dynamic Approval / Cooldown Alert) -->
+    <section id="result-banner" class="hidden rounded-2xl p-4 border-2 shadow-xl transition-all">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div id="result-icon-wrap" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+            <!-- Icon injected via JS -->
+          </div>
+          <div>
+            <span id="result-badge" class="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-0.5"></span>
+            <h2 id="result-title" class="text-base sm:text-lg font-extrabold leading-snug"></h2>
+          </div>
+        </div>
+      </div>
+
+      <!-- Member ID & Cooldown Breakdown Box -->
+      <div id="result-details" class="mt-3 pt-3 border-t border-white/15 space-y-1.5 text-xs">
+        <div class="flex justify-between items-center">
+          <span class="opacity-80">Membership ID:</span>
+          <span id="detail-member-id" class="font-mono font-bold text-sm tracking-wide"></span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span id="detail-primary-label" class="opacity-80">Claimed At:</span>
+          <span id="detail-primary-time" class="font-mono font-semibold"></span>
+        </div>
+        <div id="detail-usher-row" class="hidden flex justify-between items-center">
+          <span class="opacity-80">Logged By:</span>
+          <span id="detail-usher-name" class="font-semibold"></span>
+        </div>
+        <div id="detail-elapsed-row" class="hidden flex justify-between items-center">
+          <span class="opacity-80">Time Remaining:</span>
+          <span id="detail-remaining" class="font-mono font-extrabold underline decoration-2"></span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="opacity-80">Next Eligible Unlock:</span>
+          <span id="detail-unlock-time" class="font-mono font-bold"></span>
+        </div>
+      </div>
+
+      <!-- Action Row Inside Result Banner -->
+      <div class="mt-3.5 flex items-center gap-2">
+        <button id="btn-scan-next" type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl font-bold text-sm bg-white text-slate-950 hover:bg-slate-100 active:scale-[0.98] transition shadow">
+          Scan Next Guest
+        </button>
+        <button id="btn-undo-last" type="button"
+          class="hidden py-2.5 px-3 rounded-xl font-semibold text-xs bg-black/25 hover:bg-black/40 text-white border border-white/20 active:scale-[0.98] transition">
+          Undo
+        </button>
+        <button id="btn-override-reset" type="button"
+          class="hidden py-2.5 px-3 rounded-xl font-semibold text-xs bg-black/25 hover:bg-black/40 text-white border border-white/20 active:scale-[0.98] transition">
+          Reset Cooldown
+        </button>
+      </div>
+    </section>
+
+    <!-- Camera Barcode Scanner Card -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="camera-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+          <span id="camera-status-text" class="text-xs font-semibold text-slate-300">Camera Ready</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Flashlight / Torch Toggle (shown if supported by rear camera) -->
+          <button id="btn-torch" type="button"
+            class="hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 flex items-center gap-1 active:scale-95 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span id="torch-label">Flash</span>
+          </button>
+
+          <!-- Start / Stop Camera Button -->
+          <button id="btn-camera-toggle" type="button"
+            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow active:scale-95 transition">
+            Start Camera
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Viewport Container -->
+      <div class="relative w-full h-56 sm:h-64 rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+        <!-- html5-qrcode mounts video stream here -->
+        <div id="reader" class="w-full h-full"></div>
+
+        <!-- Viewfinder Reticle Overlay (Visible when scanning) -->
+        <div id="scanner-overlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div class="relative w-64 h-36 rounded-2xl border-2 border-emerald-400/80 shadow-[0_0_0_9999px_rgba(2,6,23,0.48)]">
+            <div class="w-full h-0.5 bg-emerald-400 shadow-[0_0_8px_#34d399] animate-scanline"></div>
+          </div>
+          <p class="absolute bottom-2.5 text-[11px] font-medium text-white/90 bg-slate-950/75 px-3 py-1 rounded-full">
+            Align Member Barcode or QR inside frame
+          </p>
+        </div>
+
+        <!-- Paused / Debounce Overlay -->
+        <div id="scanner-paused-overlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center">
+          <p class="text-sm font-bold text-white">Scanner Paused</p>
+          <p class="text-xs text-slate-300 mt-1">Verify result above, then tap below for next guest</p>
+          <button id="btn-resume-overlay" type="button"
+            class="mt-3 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow active:scale-95 transition">
+            Resume Scanning
+          </button>
+        </div>
+
+        <!-- Idle Placeholder -->
+        <div id="scanner-idle-placeholder" class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 mb-2.5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+          </div>
+          <p class="text-xs font-semibold text-slate-300">Tap "Start Camera" to scan Membership IDs</p>
+          <p class="text-[11px] text-slate-500 mt-1">Supports Code 128, Code 39, EAN, QR &amp; more</p>
+        </div>
+      </div>
+
+      <!-- Camera Error Notice (Non-blocking inline message) -->
+      <div id="camera-error-box" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-200">
+        <span id="camera-error-msg">Camera permission denied or unavailable. Use manual entry below.</span>
+      </div>
+
+      <!-- Manual Membership ID Entry Fallback -->
+      <form id="manual-form" class="pt-1 flex gap-2" autocomplete="off">
+        <div class="relative flex-1">
+          <input id="manual-member-input" type="text" placeholder="Type / paste Membership ID..."
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none px-3.5 py-2.5 text-sm font-mono text-white placeholder:font-sans placeholder:text-slate-500" />
+        </div>
+        <button type="submit"
+          class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-sm font-bold text-white border border-slate-700 shrink-0">
+          Check ID
+        </button>
+      </form>
+    </section>
+
+    <!-- Redemption Log Section -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Redemption Activity Log</h3>
+        <!-- Filter Pills -->
+        <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 self-start">
+          <button type="button" data-filter="ALL" class="log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white">All</button>
+          <button type="button" data-filter="APPROVED" class="log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">Approved</button>
+          <button type="button" data-filter="BLOCKED" class="log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">Blocked</button>
+        </div>
+      </div>
+
+      <!-- Search Input -->
+      <div class="relative">
+        <input id="log-search-input" type="text" placeholder="Search Membership ID in log..."
+          class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-slate-600 outline-none pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-500" />
+        <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+        </svg>
+      </div>
+
+      <!-- Log Entries Container -->
+      <div id="log-list" class="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Share Booth & Live Sync Modal -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Share Booth &amp; Crew Sync</h3>
+          <p class="text-[11px] text-slate-400">All phones in the same Booth Room share redemptions live.</p>
+        </div>
+        <button id="btn-close-share" type="button" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- QR Code Card for Instant Crew Phone Onboarding -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col items-center text-center space-y-2.5">
+        <div id="booth-qr-container" class="bg-white p-3 rounded-xl shadow"></div>
+        <p class="text-xs font-bold text-white">Scan with Another Crew Phone</p>
+        <p class="text-[11px] text-slate-400">Opens this booth room automatically with real-time sync.</p>
+      </div>
+
+      <!-- Copy Invite Link -->
+      <div class="space-y-1.5">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Direct Booth Invite Link</label>
+        <div class="flex gap-2">
+          <input id="share-url-input" type="text" readonly
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-300 outline-none" />
+          <button id="btn-copy-link" type="button"
+            class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0 active:scale-95 transition">
+            Copy Link
+          </button>
+        </div>
+        <p id="copy-link-feedback" class="hidden text-[11px] font-semibold text-emerald-400">Link copied! Paste it into WhatsApp/Telegram for your crew.</p>
+      </div>
+
+      <!-- Switch / Join Another Booth Room Code -->
+      <form id="room-switch-form" class="pt-2 border-t border-slate-800 space-y-2">
+        <label for="room-code-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Booth Room Code</label>
+        <div class="flex gap-2">
+          <input id="room-code-input" type="text" placeholder="e.g. EVENT-BOOTH-1"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 px-3 py-2 text-xs font-mono uppercase text-white outline-none" />
+          <button type="submit"
+            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold shrink-0">
+            Join Room
+          </button>
+        </div>
+      </form>
+
+      <!-- Usher / Station Device Name -->
+      <form id="usher-label-form" class="pt-2 border-t border-slate-800 space-y-2">
+        <label for="usher-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Your Crew / Station Label</label>
+        <div class="flex gap-2">
+          <input id="usher-name-input" type="text" placeholder="e.g. Usher Sarah / Gate A"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 px-3 py-2 text-xs text-white outline-none" />
+          <button type="submit"
+            class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">
+            Save Name
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cooldown Rules Manager Modal -->
+  <div id="cooldown-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Cooldown Time Manager</h3>
+          <p class="text-[11px] text-slate-400">Applies immediately across all connected crew phones.</p>
+        </div>
+        <button id="btn-close-cooldown" type="button" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Quick Presets Grid -->
+      <div class="space-y-2">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Quick Presets</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-preset-mode="DURATION" data-preset-val="24" data-preset-unit="HOURS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-white">24 Hours</p>
+            <p class="text-[10px] text-slate-400">1 Day cooldown</p>
+          </button>
+          <button type="button" data-preset-mode="DURATION" data-preset-val="72" data-preset-unit="HOURS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-white">72 Hours</p>
+            <p class="text-[10px] text-slate-400">3 Days cooldown</p>
+          </button>
+          <button type="button" data-preset-mode="DURATION" data-preset-val="7" data-preset-unit="DAYS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-emerald-400">7 Days (Default)</p>
+            <p class="text-[10px] text-slate-400">1 Week (168 hours)</p>
+          </button>
+          <button type="button" data-preset-mode="DURATION" data-preset-val="14" data-preset-unit="DAYS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-white">14 Days</p>
+            <p class="text-[10px] text-slate-400">2 Weeks cooldown</p>
+          </button>
+          <button type="button" data-preset-mode="DURATION" data-preset-val="30" data-preset-unit="DAYS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-white">30 Days</p>
+            <p class="text-[10px] text-slate-400">1 Month cooldown</p>
+          </button>
+          <button type="button" data-preset-mode="LIFETIME" data-preset-val="0" data-preset-unit="DAYS"
+            class="cooldown-preset-btn p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition">
+            <p class="text-xs font-bold text-amber-300">One-Time Only</p>
+            <p class="text-[10px] text-slate-400">Lifetime / No repeat</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Custom Duration Input -->
+      <form id="custom-cooldown-form" class="pt-3 border-t border-slate-800 space-y-2.5">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Custom Cooldown Duration</p>
+        <div class="flex gap-2">
+          <input id="custom-cooldown-value" type="number" min="1" max="36500" value="7" required
+            class="w-24 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 px-3 py-2 text-sm font-mono font-bold text-white outline-none" />
+          <select id="custom-cooldown-unit"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 px-3 py-2 text-xs font-bold text-white outline-none">
+            <option value="MINUTES">Minutes</option>
+            <option value="HOURS">Hours</option>
+            <option value="DAYS" selected>Days</option>
+          </select>
+          <button type="submit"
+            class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">
+            Apply
+          </button>
+        </div>
+      </form>
+
+      <div id="cooldown-modal-feedback" class="hidden rounded-xl p-2.5 text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-200"></div>
+    </div>
+  </div>
+
+  <!-- Data Management Modal (CSV Export / Merge Import / Reset) -->
+  <div id="data-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Backup CSV &amp; Booth Reset</h3>
+        <button id="btn-close-data" type="button" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Redemptions sync automatically to your Booth Room in the cloud and cache offline locally. Download a CSV report anytime or import records into this room.
+      </p>
+
+      <div class="space-y-2.5">
+        <!-- Export CSV -->
+        <button id="btn-export-csv" type="button"
+          class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Download Redemption CSV Report</span>
+        </button>
+
+        <!-- Import / Merge CSV -->
+        <label class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Import &amp; Sync CSV into Active Room</span>
+          <input id="input-import-csv" type="file" accept=".csv,text/csv" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Inline Feedback Toast inside Modal -->
+      <div id="modal-feedback" class="hidden rounded-xl p-2.5 text-xs font-medium bg-sky-500/15 border border-sky-500/30 text-sky-200"></div>
+
+      <!-- Protected Event Reset -->
+      <div class="pt-3 border-t border-slate-800 space-y-2">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Danger Zone — Clear Booth Room Data</p>
+        <div class="flex gap-2">
+          <input id="reset-confirm-input" type="text" placeholder='Type "RESET" to clear room records'
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-rose-500" />
+          <button id="btn-reset-data" type="button"
+            class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold transition">
+            Clear Room
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Inline Confirmation Bar for Voiding/Resetting a Specific Entry (No confirm() dialog used) -->
+  <div id="void-confirm-toast" class="hidden fixed bottom-4 inset-x-4 max-w-md mx-auto z-50 bg-slate-900 border border-amber-500/50 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3">
+    <div class="text-xs">
+      <p id="void-confirm-title" class="font-bold text-white">Reset cooldown for <span id="void-target-id" class="font-mono text-amber-300"></span>?</p>
+      <p id="void-confirm-desc" class="text-slate-400 text-[11px]">Allows this member to claim a sample again immediately.</p>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-cancel-void" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Cancel</button>
+      <button id="btn-confirm-void" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">Confirm</button>
+    </div>
+  </div>
+
+  <script type="module">
+    /**
+     * SampleGuard v2 — Real-Time Multi-Device Booth Scanner & Dynamic Cooldown Manager
+     * Uses Firebase Firestore (with atomic transactions per Membership ID) + offline local cache.
+     */
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      deleteDoc,
+      collection,
+      onSnapshot,
+      runTransaction,
+      getDocs,
+      writeBatch,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    // =========================================================================
+    // 1. CONSTANTS & INITIAL CONFIGURATION
+    // =========================================================================
+    const DEFAULT_ROOM_CODE = 'EVENT-BOOTH-1';
+    const CAMERA_DEBOUNCE_MS = 2500;
+    const STORAGE_KEY_PREFS = 'sampleguard_v2_prefs';
+    const STORAGE_KEY_CACHE_PREFIX = 'sampleguard_v2_cache_';
+
+    const UNIT_MS = {
+      MINUTES: 60 * 1000,
+      HOURS: 60 * 60 * 1000,
+      DAYS: 24 * 60 * 60 * 1000,
+    };
+
+    // Resolve Room Code from URL (?room=...) or saved preference
+    function getInitialRoomCode() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlRoom = params.get('room');
+        if (urlRoom && urlRoom.trim()) {
+          return sanitizeRoomCode(urlRoom);
+        }
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || '{}');
+        if (saved.roomCode) return sanitizeRoomCode(saved.roomCode);
+      } catch (e) {
+        // Fallback to default
+      }
+      return DEFAULT_ROOM_CODE;
+    }
+
+    function sanitizeRoomCode(raw) {
+      return String(raw || DEFAULT_ROOM_CODE)
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '-')
+        .replace(/-+/g, '-')
+        .slice(0, 32) || DEFAULT_ROOM_CODE;
+    }
+
+    // Application State
+    let state = {
+      roomCode: getInitialRoomCode(),
+      usherLabel: 'Booth Crew',
+      soundEnabled: true,
+      cooldownConfig: {
+        mode: 'DURATION', // 'DURATION' | 'LIFETIME'
+        value: 7,
+        unit: 'DAYS', // 'MINUTES' | 'HOURS' | 'DAYS'
+      },
+      // Map of memberId -> { memberId, lastApprovedAt, approvedBy, updatedAt }
+      memberRecords: {},
+      // Array of recent scan audit events: { id, memberId, status, scannedAt, eligibleAt, usherLabel }
+      logs: [],
+      // Active crew presence map
+      crewOnlineCount: 1,
+    };
+
+    // Firebase & Runtime references
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let isCloudConnected = false;
+    let unsubConfig = null;
+    let unsubRedemptions = null;
+    let unsubLogs = null;
+    let unsubPresence = null;
+    let presenceIntervalId = null;
+
+    let html5QrCode = null;
+    let isCameraRunning = false;
+    let isScanPaused = false;
+    let resumeTimerId = null;
+    let torchEnabled = false;
+    let currentFilter = 'ALL';
+    let searchQuery = '';
+    let pendingAction = null; // { type: 'VOID_LOG' | 'RESET_MEMBER', logId?, memberId }
+    let lastApprovedContext = null; // { memberId, logId, previousRecord }
+    let lastBlockedMemberId = null;
+    let audioCtx = null;
+
+    // =========================================================================
+    // 2. PREFERENCES & LOCAL CACHE PERSISTENCE
+    // =========================================================================
+    function loadLocalPrefsAndCache() {
+      try {
+        const prefs = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || '{}');
+        if (typeof prefs.usherLabel === 'string' && prefs.usherLabel.trim()) {
+          state.usherLabel = prefs.usherLabel.trim();
+        } else {
+          state.usherLabel = 'Crew-' + Math.floor(100 + Math.random() * 900);
+        }
+        if (typeof prefs.soundEnabled === 'boolean') {
+          state.soundEnabled = prefs.soundEnabled;
+        }
+      } catch (e) {
+        state.usherLabel = 'Crew-' + Math.floor(100 + Math.random() * 900);
+      }
+      loadRoomCache(state.roomCode);
+    }
+
+    function saveLocalPrefs() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_PREFS,
+          JSON.stringify({
+            roomCode: state.roomCode,
+            usherLabel: state.usherLabel,
+            soundEnabled: state.soundEnabled,
+          })
+        );
+      } catch (e) {
+        console.warn('Could not save local preferences:', e);
+      }
+    }
+
+    function loadRoomCache(roomCode) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CACHE_PREFIX + roomCode);
+        if (!raw) {
+          state.memberRecords = {};
+          state.logs = [];
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        state.memberRecords = parsed.memberRecords || {};
+        state.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
+        if (parsed.cooldownConfig) {
+          state.cooldownConfig = parsed.cooldownConfig;
+        }
+      } catch (e) {
+        console.warn('Could not load room cache:', e);
+      }
+    }
+
+    function saveRoomCache() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_CACHE_PREFIX + state.roomCode,
+          JSON.stringify({
+            cooldownConfig: state.cooldownConfig,
+            memberRecords: state.memberRecords,
+            logs: state.logs.slice(0, 500),
+          })
+        );
+      } catch (e) {
+        console.warn('Could not save room cache:', e);
+      }
+    }
+
+    // =========================================================================
+    // 3. FIREBASE FIRESTORE REAL-TIME SYNC ENGINE
+    // =========================================================================
+    function getAppId() {
+      return typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    }
+
+    // Strict Artifact Path Builders (Rule 1 Compliance)
+    function getConfigDocRef(roomCode) {
+      return doc(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_config`, 'settings');
+    }
+
+    function getRedemptionsColRef(roomCode) {
+      return collection(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_redemptions`);
+    }
+
+    function getRedemptionDocRef(roomCode, memberId) {
+      const safeDocId = encodeURIComponent(memberId);
+      return doc(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_redemptions`, safeDocId);
+    }
+
+    function getLogsColRef(roomCode) {
+      return collection(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_logs`);
+    }
+
+    function getLogDocRef(roomCode, logId) {
+      return doc(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_logs`, logId);
+    }
+
+    function getPresenceColRef(roomCode) {
+      return collection(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_presence`);
+    }
+
+    function getPresenceDocRef(roomCode, uid) {
+      return doc(db, 'artifacts', getAppId(), 'public', 'data', `booth_${roomCode}_presence`, uid);
+    }
+
+    async function initFirebaseSync() {
+      updateSyncStatusUI('CONNECTING');
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          updateSyncStatusUI('OFFLINE');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // Rule 3: Authenticate BEFORE attaching any Firestore listeners or queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          updateSyncStatusUI('OFFLINE');
+          return;
+        }
+
+        subscribeToBoothRoom(state.roomCode);
+      } catch (err) {
+        console.error('Firebase initialization failed, running in local cache mode:', err);
+        updateSyncStatusUI('OFFLINE');
+      }
+    }
+
+    function detachRoomListeners() {
+      if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+      if (unsubRedemptions) { unsubRedemptions(); unsubRedemptions = null; }
+      if (unsubLogs) { unsubLogs(); unsubLogs = null; }
+      if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+      if (presenceIntervalId) { clearInterval(presenceIntervalId); presenceIntervalId = null; }
+    }
+
+    function subscribeToBoothRoom(roomCode) {
+      detachRoomListeners();
+      if (!db || !currentUser) return;
+
+      updateSyncStatusUI('CONNECTING');
+
+      // 1. Subscribe to Booth Cooldown Configuration
+      unsubConfig = onSnapshot(
+        getConfigDocRef(roomCode),
+        (snap) => {
+          isCloudConnected = true;
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data && data.cooldownConfig) {
+              state.cooldownConfig = data.cooldownConfig;
+              updateCooldownRuleUI();
+              saveRoomCache();
+            }
+          } else {
+            // Seed default 7-day config if room is brand new
+            setDoc(getConfigDocRef(roomCode), {
+              cooldownConfig: state.cooldownConfig,
+              updatedAt: new Date().toISOString(),
+            }).catch(() => {});
+          }
+          updateSyncStatusUI('LIVE');
+        },
+        (err) => {
+          console.error('Config listener error:', err);
+          isCloudConnected = false;
+          updateSyncStatusUI('OFFLINE');
+        }
+      );
+
+      // 2. Subscribe to Member Redemption Records (Simple collection query per Rule 2)
+      unsubRedemptions = onSnapshot(
+        getRedemptionsColRef(roomCode),
+        (snapshot) => {
+          isCloudConnected = true;
+          const nextRecords = {};
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d && d.memberId && d.lastApprovedAt) {
+              nextRecords[d.memberId] = d;
+            }
+          });
+          state.memberRecords = nextRecords;
+          saveRoomCache();
+          refreshStatsAndLogs();
+          updateSyncStatusUI('LIVE');
+        },
+        (err) => {
+          console.error('Redemptions listener error:', err);
+          isCloudConnected = false;
+          updateSyncStatusUI('OFFLINE');
+        }
+      );
+
+      // 3. Subscribe to Audit Activity Logs (Sorted in JS memory per Rule 2)
+      unsubLogs = onSnapshot(
+        getLogsColRef(roomCode),
+        (snapshot) => {
+          const allLogs = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d && d.memberId && d.scannedAt) {
+              allLogs.push({ id: docSnap.id, ...d });
+            }
+          });
+          allLogs.sort((a, b) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime());
+          state.logs = allLogs;
+          saveRoomCache();
+          refreshStatsAndLogs();
+        },
+        (err) => {
+          console.error('Logs listener error:', err);
+        }
+      );
+
+      // 4. Crew Presence Heartbeat (shows active phones in room)
+      const sendHeartbeat = () => {
+        if (!currentUser || !db) return;
+        setDoc(getPresenceDocRef(roomCode, currentUser.uid), {
+          uid: currentUser.uid,
+          usherLabel: state.usherLabel,
+          lastSeenMs: Date.now(),
+        }).catch(() => {});
+      };
+      sendHeartbeat();
+      presenceIntervalId = setInterval(sendHeartbeat, 25000);
+
+      unsubPresence = onSnapshot(
+        getPresenceColRef(roomCode),
+        (snapshot) => {
+          const cutoff = Date.now() - 65000; // Active within last 65 seconds
+          let activeCount = 0;
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d && typeof d.lastSeenMs === 'number' && d.lastSeenMs >= cutoff) {
+              activeCount++;
+            }
+          });
+          state.crewOnlineCount = Math.max(1, activeCount);
+          if (isCloudConnected) updateSyncStatusUI('LIVE');
+        },
+        () => {}
+      );
+    }
+
+    function updateSyncStatusUI(mode) {
+      const dot = document.getElementById('sync-status-dot');
+      const text = document.getElementById('sync-status-text');
+      document.getElementById('header-room-code').textContent = state.roomCode;
+
+      if (mode === 'LIVE') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+        text.textContent = `Live Synced • ${state.crewOnlineCount} Crew Online`;
+        text.className = 'font-semibold text-emerald-300 truncate';
+      } else if (mode === 'CONNECTING') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+        text.textContent = 'Connecting live sync...';
+        text.className = 'font-semibold text-amber-300 truncate';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 shrink-0';
+        text.textContent = 'Offline Cache Mode (Local)';
+        text.className = 'font-semibold text-rose-300 truncate';
+      }
+    }
+
+    // =========================================================================
+    // 4. COOLDOWN CALCULATION & RULE FORMATTING
+    // =========================================================================
+    function getCooldownDurationMs() {
+      const cfg = state.cooldownConfig || { mode: 'DURATION', value: 7, unit: 'DAYS' };
+      if (cfg.mode === 'LIFETIME') return Infinity;
+      const val = Math.max(1, Number(cfg.value) || 7);
+      const mult = UNIT_MS[cfg.unit] || UNIT_MS.DAYS;
+      return val * mult;
+    }
+
+    function formatCooldownRuleText() {
+      const cfg = state.cooldownConfig || { mode: 'DURATION', value: 7, unit: 'DAYS' };
+      if (cfg.mode === 'LIFETIME') {
+        return 'Active Rule: One-Time Only (No Repeat)';
+      }
+      const val = Math.max(1, Number(cfg.value) || 7);
+      const unitLabel =
+        cfg.unit === 'MINUTES'
+          ? val === 1 ? 'Minute' : 'Minutes'
+          : cfg.unit === 'HOURS'
+          ? val === 1 ? 'Hour' : 'Hours'
+          : val === 1 ? 'Day' : 'Days';
+      return `Active Rule: ${val} ${unitLabel} Cooldown`;
+    }
+
+    function updateCooldownRuleUI() {
+      document.getElementById('active-rule-label').textContent = formatCooldownRuleText();
+
+      // Highlight matching preset button in modal
+      const cfg = state.cooldownConfig;
+      document.querySelectorAll('.cooldown-preset-btn').forEach((btn) => {
+        const isMatch =
+          btn.dataset.presetMode === cfg.mode &&
+          (cfg.mode === 'LIFETIME' ||
+            (Number(btn.dataset.presetVal) === Number(cfg.value) && btn.dataset.presetUnit === cfg.unit));
+        btn.classList.toggle('border-emerald-400', isMatch);
+        btn.classList.toggle('bg-emerald-500/10', isMatch);
+        btn.classList.toggle('border-slate-800', !isMatch);
+      });
+
+      if (cfg.mode === 'DURATION') {
+        document.getElementById('custom-cooldown-value').value = cfg.value;
+        document.getElementById('custom-cooldown-unit').value = cfg.unit;
+      }
+    }
+
+    async function saveCooldownConfig(newConfig) {
+      state.cooldownConfig = newConfig;
+      updateCooldownRuleUI();
+      saveRoomCache();
+
+      if (db && currentUser) {
+        try {
+          await setDoc(getConfigDocRef(state.roomCode), {
+            cooldownConfig: newConfig,
+            updatedAt: new Date().toISOString(),
+            updatedBy: state.usherLabel,
+          });
+        } catch (err) {
+          console.error('Failed to sync cooldown config:', err);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. ATOMIC MEMBERSHIP SCAN EVALUATION (CONCURRENT-SAFE)
+    // =========================================================================
+    async function evaluateMembershipScan(rawId) {
+      const memberId = normalizeMemberId(rawId);
+      if (!memberId) return;
+
+      const nowDate = new Date();
+      const nowMs = nowDate.getTime();
+      const nowIso = nowDate.toISOString();
+      const cooldownMs = getCooldownDurationMs();
+      const isLifetime = cooldownMs === Infinity;
+
+      const logId = generateEntryId();
+
+      // If Firestore is connected, use an atomic Transaction so two phones scanning
+      // the same Membership ID at the exact same millisecond cannot both approve!
+      if (db && currentUser) {
+        try {
+          const memberDocRef = getRedemptionDocRef(state.roomCode, memberId);
+          const txResult = await runTransaction(db, async (transaction) => {
+            const snap = await transaction.get(memberDocRef);
+            const existing = snap.exists() ? snap.data() : null;
+
+            if (existing && existing.lastApprovedAt) {
+              const lastMs = new Date(existing.lastApprovedAt).getTime();
+              const unlockMs = isLifetime ? Infinity : lastMs + cooldownMs;
+
+              if (nowMs < unlockMs) {
+                // BLOCKED: Cooldown still active — do NOT overwrite lastApprovedAt
+                return {
+                  status: 'BLOCKED',
+                  lastApprovedAt: existing.lastApprovedAt,
+                  approvedBy: existing.approvedBy || 'Crew',
+                  unlockMs,
+                  previousRecord: existing,
+                };
+              }
+            }
+
+            // APPROVED: Write new redemption timestamp atomically
+            const nextUnlockMs = isLifetime ? null : nowMs + cooldownMs;
+            const newRecord = {
+              memberId,
+              lastApprovedAt: nowIso,
+              approvedBy: state.usherLabel,
+              updatedAt: nowIso,
+            };
+            transaction.set(memberDocRef, newRecord);
+
+            return {
+              status: 'APPROVED',
+              lastApprovedAt: nowIso,
+              approvedBy: state.usherLabel,
+              unlockMs: nextUnlockMs,
+              previousRecord: existing,
+            };
+          });
+
+          const unlockIso =
+            txResult.unlockMs === Infinity || txResult.unlockMs === null
+              ? 'LIFETIME'
+              : new Date(txResult.unlockMs).toISOString();
+
+          const logEntry = {
+            memberId,
+            status: txResult.status,
+            scannedAt: nowIso,
+            eligibleAt: unlockIso,
+            usherLabel: state.usherLabel,
+          };
+
+          // Write audit log entry asynchronously
+          setDoc(getLogDocRef(state.roomCode, logId), logEntry).catch(() => {});
+
+          presentScanOutcome(txResult, memberId, nowIso, unlockIso, logId);
+          return;
+        } catch (err) {
+          console.warn('Firestore transaction failed, falling back to local cache check:', err);
+        }
+      }
+
+      // Offline / Local Cache Fallback Evaluation
+      const existing = state.memberRecords[memberId] || null;
+      if (existing && existing.lastApprovedAt) {
+        const lastMs = new Date(existing.lastApprovedAt).getTime();
+        const unlockMs = isLifetime ? Infinity : lastMs + cooldownMs;
+        if (nowMs < unlockMs) {
+          const unlockIso = unlockMs === Infinity ? 'LIFETIME' : new Date(unlockMs).toISOString();
+          const logEntry = {
+            id: logId,
+            memberId,
+            status: 'BLOCKED',
+            scannedAt: nowIso,
+            eligibleAt: unlockIso,
+            usherLabel: state.usherLabel,
+          };
+          state.logs.unshift(logEntry);
+          saveRoomCache();
+          refreshStatsAndLogs();
+          presentScanOutcome(
+            {
+              status: 'BLOCKED',
+              lastApprovedAt: existing.lastApprovedAt,
+              approvedBy: existing.approvedBy || 'Crew',
+              unlockMs,
+              previousRecord: existing,
+            },
+            memberId,
+            nowIso,
+            unlockIso,
+            logId
+          );
+          return;
+        }
+      }
+
+      const nextUnlockMs = isLifetime ? null : nowMs + cooldownMs;
+      const unlockIso = nextUnlockMs === null ? 'LIFETIME' : new Date(nextUnlockMs).toISOString();
+      state.memberRecords[memberId] = {
+        memberId,
+        lastApprovedAt: nowIso,
+        approvedBy: state.usherLabel,
+        updatedAt: nowIso,
+      };
+      state.logs.unshift({
+        id: logId,
+        memberId,
+        status: 'APPROVED',
+        scannedAt: nowIso,
+        eligibleAt: unlockIso,
+        usherLabel: state.usherLabel,
+      });
+      saveRoomCache();
+      refreshStatsAndLogs();
+      presentScanOutcome(
+        {
+          status: 'APPROVED',
+          lastApprovedAt: nowIso,
+          approvedBy: state.usherLabel,
+          unlockMs: nextUnlockMs,
+          previousRecord: existing,
+        },
+        memberId,
+        nowIso,
+        unlockIso,
+        logId
+      );
+    }
+
+    function presentScanOutcome(result, memberId, nowIso, unlockIso, logId) {
+      const isLifetime = unlockIso === 'LIFETIME';
+      const unlockDisplay = isLifetime ? 'Never (One-Time Sample)' : formatDateTime(unlockIso);
+
+      if (result.status === 'BLOCKED') {
+        const remainingMs = isLifetime ? Infinity : result.unlockMs - new Date(nowIso).getTime();
+        lastApprovedContext = null;
+        lastBlockedMemberId = memberId;
+
+        playFeedback('BLOCKED');
+        renderResultBanner({
+          status: 'BLOCKED',
+          memberId,
+          primaryTime: formatDateTime(result.lastApprovedAt),
+          usherName: result.approvedBy,
+          remainingText: isLifetime ? 'One-time limit reached' : formatRemainingDuration(remainingMs) + ' remaining',
+          unlockTime: unlockDisplay,
+        });
+      } else {
+        lastBlockedMemberId = null;
+        lastApprovedContext = {
+          memberId,
+          logId,
+          previousRecord: result.previousRecord || null,
+        };
+
+        playFeedback('APPROVED');
+        renderResultBanner({
+          status: 'APPROVED',
+          memberId,
+          primaryTime: formatDateTime(nowIso),
+          usherName: state.usherLabel,
+          unlockTime: unlockDisplay,
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. AUDIO, HAPTIC & FORMATTING HELPERS
+    // =========================================================================
+    function playFeedback(type) {
+      if (navigator.vibrate) {
+        if (type === 'APPROVED') navigator.vibrate(90);
+        else navigator.vibrate([140, 70, 180]);
+      }
+
+      if (!state.soundEnabled) return;
+
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'APPROVED') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.setValueAtTime(880, now + 0.11);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.start(now);
+          osc.stop(now + 0.33);
+        } else {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.setValueAtTime(150, now + 0.16);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        }
+      } catch (err) {}
+    }
+
+    function formatDateTime(isoString) {
+      if (!isoString || isoString === 'LIFETIME') return 'Never (One-Time Only)';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function formatRemainingDuration(ms) {
+      if (ms === Infinity) return 'Lifetime';
+      if (ms <= 0) return '0m';
+      const totalMinutes = Math.ceil(ms / 60000);
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const minutes = totalMinutes % 60;
+
+      const parts = [];
+      if (days > 0) parts.push(`${days}d`);
+      if (hours > 0 || days > 0) parts.push(`${hours}h`);
+      parts.push(`${minutes}m`);
+      return parts.join(' ');
+    }
+
+    function normalizeMemberId(raw) {
+      return String(raw || '').trim().toUpperCase();
+    }
+
+    function generateEntryId() {
+      return 'log_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 7. UI RENDERING (BANNER, METRICS, LOG LIST)
+    // =========================================================================
+    function renderResultBanner(data) {
+      const banner = document.getElementById('result-banner');
+      const iconWrap = document.getElementById('result-icon-wrap');
+      const badge = document.getElementById('result-badge');
+      const title = document.getElementById('result-title');
+      const memberIdEl = document.getElementById('detail-member-id');
+      const primaryLabel = document.getElementById('detail-primary-label');
+      const primaryTime = document.getElementById('detail-primary-time');
+      const usherRow = document.getElementById('detail-usher-row');
+      const usherNameEl = document.getElementById('detail-usher-name');
+      const elapsedRow = document.getElementById('detail-elapsed-row');
+      const remainingEl = document.getElementById('detail-remaining');
+      const unlockTimeEl = document.getElementById('detail-unlock-time');
+      const undoBtn = document.getElementById('btn-undo-last');
+      const resetOverrideBtn = document.getElementById('btn-override-reset');
+
+      banner.classList.remove('hidden', 'bg-emerald-600', 'border-emerald-300', 'bg-rose-600', 'border-rose-300');
+
+      memberIdEl.textContent = data.memberId;
+      unlockTimeEl.textContent = data.unlockTime;
+
+      if (data.usherName) {
+        usherRow.classList.remove('hidden');
+        usherNameEl.textContent = data.usherName;
+      } else {
+        usherRow.classList.add('hidden');
+      }
+
+      if (data.status === 'APPROVED') {
+        banner.classList.add('bg-emerald-600', 'border-emerald-300', 'text-white');
+        iconWrap.className = 'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-white/20 text-white';
+        iconWrap.innerHTML = `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
+        badge.className = 'inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-0.5 bg-emerald-950/50 text-emerald-100';
+        badge.textContent = 'ELIGIBLE • SYNCED TO ROOM';
+        title.textContent = 'APPROVED — HAND OVER SAMPLE';
+        primaryLabel.textContent = 'Redeemed Now:';
+        primaryTime.textContent = data.primaryTime;
+        elapsedRow.classList.add('hidden');
+        undoBtn.classList.remove('hidden');
+        resetOverrideBtn.classList.add('hidden');
+      } else {
+        banner.classList.add('bg-rose-600', 'border-rose-300', 'text-white');
+        iconWrap.className = 'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-white/20 text-white';
+        iconWrap.innerHTML = `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>`;
+        badge.className = 'inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-0.5 bg-rose-950/60 text-rose-100';
+        badge.textContent = 'COOLDOWN ACTIVE';
+        title.textContent = 'BLOCKED — DO NOT GIVE SAMPLE';
+        primaryLabel.textContent = 'Prior Claim Date:';
+        primaryTime.textContent = data.primaryTime;
+        remainingEl.textContent = data.remainingText;
+        elapsedRow.classList.remove('hidden');
+        undoBtn.classList.add('hidden');
+        resetOverrideBtn.classList.remove('hidden');
+      }
+    }
+
+    function refreshStatsAndLogs() {
+      const todayStr = new Date().toDateString();
+      let approvedTotal = 0;
+      let approvedToday = 0;
+      let blockedTotal = 0;
+
+      for (const item of state.logs) {
+        if (item.status === 'APPROVED') {
+          approvedTotal++;
+          if (new Date(item.scannedAt).toDateString() === todayStr) {
+            approvedToday++;
+          }
+        } else if (item.status === 'BLOCKED') {
+          blockedTotal++;
+        }
+      }
+
+      document.getElementById('stat-approved-total').textContent = approvedTotal;
+      document.getElementById('stat-approved-today').textContent = approvedToday;
+      document.getElementById('stat-blocked-total').textContent = blockedTotal;
+
+      renderLogList();
+    }
+
+    function renderLogList() {
+      const listEl = document.getElementById('log-list');
+      const filtered = state.logs.filter((entry) => {
+        if (currentFilter !== 'ALL' && entry.status !== currentFilter) return false;
+        if (searchQuery && !entry.memberId.includes(searchQuery)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-xl border border-dashed border-slate-800">
+            <p class="text-xs font-semibold text-slate-400">No matching scan records in ${escapeHtml(state.roomCode)}</p>
+            <p class="text-[11px] text-slate-500 mt-1">Scans from any connected crew phone appear here in real time.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .slice(0, 120)
+        .map((entry) => {
+          const isApproved = entry.status === 'APPROVED';
+          const badgeClass = isApproved
+            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+          const statusText = isApproved ? 'APPROVED' : 'BLOCKED';
+          const usherTag = entry.usherLabel ? ` • ${escapeHtml(entry.usherLabel)}` : '';
+
+          return `
+            <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3 flex items-center justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-mono text-xs font-bold text-white truncate">${escapeHtml(entry.memberId)}</span>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${badgeClass}">${statusText}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 space-y-0.5">
+                  <p>Scan: <span class="text-slate-300 font-mono">${formatDateTime(entry.scannedAt)}</span><span class="text-slate-500">${usherTag}</span></p>
+                  <p>Unlocks: <span class="text-slate-300 font-mono">${formatDateTime(entry.eligibleAt)}</span></p>
+                </div>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" data-reset-member="${escapeHtml(entry.memberId)}"
+                  class="btn-reset-member px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 border border-slate-800 text-[11px] font-semibold transition">
+                  Reset ID
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // 8. ADMIN VOID / RESET MEMBER COOLDOWN ACTIONS
+    // =========================================================================
+    async function resetMemberCooldown(memberId) {
+      const normalized = normalizeMemberId(memberId);
+      if (!normalized) return;
+
+      delete state.memberRecords[normalized];
+      saveRoomCache();
+
+      if (db && currentUser) {
+        try {
+          await deleteDoc(getRedemptionDocRef(state.roomCode, normalized));
+        } catch (err) {
+          console.error('Failed to delete member cooldown in Firestore:', err);
+        }
+      }
+
+      if (lastBlockedMemberId === normalized) {
+        document.getElementById('result-banner').classList.add('hidden');
+        lastBlockedMemberId = null;
+      }
+      refreshStatsAndLogs();
+    }
+
+    async function undoLastApprovedScan() {
+      if (!lastApprovedContext) return;
+      const { memberId, logId, previousRecord } = lastApprovedContext;
+
+      if (previousRecord) {
+        state.memberRecords[memberId] = previousRecord;
+      } else {
+        delete state.memberRecords[memberId];
+      }
+      state.logs = state.logs.filter((l) => l.id !== logId);
+      saveRoomCache();
+      refreshStatsAndLogs();
+
+      if (db && currentUser) {
+        try {
+          const memberDocRef = getRedemptionDocRef(state.roomCode, memberId);
+          if (previousRecord) {
+            await setDoc(memberDocRef, previousRecord);
+          } else {
+            await deleteDoc(memberDocRef);
+          }
+          await deleteDoc(getLogDocRef(state.roomCode, logId));
+        } catch (err) {
+          console.error('Failed to undo approval in Firestore:', err);
+        }
+      }
+
+      lastApprovedContext = null;
+      document.getElementById('result-banner').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 9. CAMERA BARCODE SCANNER CONTROLS (html5-qrcode)
+    // =========================================================================
+    function updateCameraUIState(running) {
+      const dot = document.getElementById('camera-status-dot');
+      const text = document.getElementById('camera-status-text');
+      const toggleBtn = document.getElementById('btn-camera-toggle');
+      const idlePlaceholder = document.getElementById('scanner-idle-placeholder');
+      const overlay = document.getElementById('scanner-overlay');
+      const pausedOverlay = document.getElementById('scanner-paused-overlay');
+      const torchBtn = document.getElementById('btn-torch');
+
+      if (running) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = isScanPaused ? 'Scan Paused (Verify Result)' : 'Scanning Active';
+        toggleBtn.textContent = 'Stop Camera';
+        toggleBtn.className = 'px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold active:scale-95 transition';
+        idlePlaceholder.classList.add('hidden');
+        overlay.classList.toggle('hidden', isScanPaused);
+        pausedOverlay.classList.toggle('hidden', !isScanPaused);
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        text.textContent = 'Camera Off';
+        toggleBtn.textContent = 'Start Camera';
+        toggleBtn.className = 'px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow active:scale-95 transition';
+        idlePlaceholder.classList.remove('hidden');
+        overlay.classList.add('hidden');
+        pausedOverlay.classList.add('hidden');
+        torchBtn.classList.add('hidden');
+        torchEnabled = false;
+      }
+    }
+
+    function pauseScanningBriefly() {
+      if (!isCameraRunning) return;
+      isScanPaused = true;
+      updateCameraUIState(true);
+
+      if (resumeTimerId) clearTimeout(resumeTimerId);
+      resumeTimerId = setTimeout(() => {
+        resumeScanningNow();
+      }, CAMERA_DEBOUNCE_MS);
+    }
+
+    function resumeScanningNow() {
+      if (resumeTimerId) {
+        clearTimeout(resumeTimerId);
+        resumeTimerId = null;
+      }
+      isScanPaused = false;
+      if (isCameraRunning) {
+        updateCameraUIState(true);
+      }
+    }
+
+    async function startCamera() {
+      const errorBox = document.getElementById('camera-error-box');
+      const errorMsg = document.getElementById('camera-error-msg');
+      errorBox.classList.add('hidden');
+
+      if (typeof Html5Qrcode === 'undefined') {
+        errorMsg.textContent = 'Scanner library failed to load. Check internet or use manual entry below.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode('reader', {
+            verbose: false,
+            formatsToSupport: [
+              Html5QrcodeSupportedFormats.QR_CODE,
+              Html5QrcodeSupportedFormats.CODE_128,
+              Html5QrcodeSupportedFormats.CODE_39,
+              Html5QrcodeSupportedFormats.CODE_93,
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.ITF,
+              Html5QrcodeSupportedFormats.CODABAR,
+              Html5QrcodeSupportedFormats.PDF_417,
+              Html5QrcodeSupportedFormats.DATA_MATRIX,
+            ],
+          });
+        }
+
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          {
+            fps: 12,
+            qrbox: { width: 250, height: 140 },
+            aspectRatio: 1.5,
+          },
+          (decodedText) => {
+            if (isScanPaused) return;
+            pauseScanningBriefly();
+            evaluateMembershipScan(decodedText);
+          },
+          () => {}
+        );
+
+        isCameraRunning = true;
+        isScanPaused = false;
+        updateCameraUIState(true);
+        checkTorchSupport();
+      } catch (err) {
+        console.error('Camera start error:', err);
+        isCameraRunning = false;
+        updateCameraUIState(false);
+        errorMsg.textContent = 'Could not access rear camera. Ensure HTTPS & camera permissions are enabled, or enter ID manually below.';
+        errorBox.classList.remove('hidden');
+      }
+    }
+
+    async function stopCamera() {
+      if (resumeTimerId) {
+        clearTimeout(resumeTimerId);
+        resumeTimerId = null;
+      }
+      if (html5QrCode && isCameraRunning) {
+        try {
+          await html5QrCode.stop();
+        } catch (err) {
+          console.warn('Error stopping camera:', err);
+        }
+      }
+      isCameraRunning = false;
+      isScanPaused = false;
+      updateCameraUIState(false);
+    }
+
+    function checkTorchSupport() {
+      try {
+        if (!html5QrCode || !isCameraRunning) return;
+        const capabilities = html5QrCode.getRunningTrackCameraCapabilities();
+        if (capabilities && capabilities.torchFeature && capabilities.torchFeature().isSupported()) {
+          document.getElementById('btn-torch').classList.remove('hidden');
+        }
+      } catch (err) {}
+    }
+
+    async function toggleTorch() {
+      try {
+        if (!html5QrCode || !isCameraRunning) return;
+        const torchFeature = html5QrCode.getRunningTrackCameraCapabilities().torchFeature();
+        torchEnabled = !torchEnabled;
+        await torchFeature.apply(torchEnabled);
+        document.getElementById('torch-label').textContent = torchEnabled ? 'Flash On' : 'Flash';
+      } catch (err) {}
+    }
+
+    // =========================================================================
+    // 10. SHARE BOOTH ROOM, QR CODE & CSV IMPORT/EXPORT
+    // =========================================================================
+    function buildBoothInviteUrl(roomCode) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', roomCode);
+        return url.toString();
+      } catch (e) {
+        return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
+      }
+    }
+
+    function openShareModal() {
+      const inviteUrl = buildBoothInviteUrl(state.roomCode);
+      document.getElementById('share-url-input').value = inviteUrl;
+      document.getElementById('room-code-input').value = state.roomCode;
+      document.getElementById('usher-name-input').value = state.usherLabel;
+      document.getElementById('copy-link-feedback').classList.add('hidden');
+
+      const qrWrap = document.getElementById('booth-qr-container');
+      qrWrap.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrWrap, {
+          text: inviteUrl,
+          width: 156,
+          height: 156,
+          colorDark: '#020617',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      }
+
+      document.getElementById('share-modal').classList.remove('hidden');
+    }
+
+    function switchBoothRoom(newRoomRaw) {
+      const nextRoom = sanitizeRoomCode(newRoomRaw);
+      state.roomCode = nextRoom;
+      saveLocalPrefs();
+      loadRoomCache(nextRoom);
+      refreshStatsAndLogs();
+      updateCooldownRuleUI();
+      document.getElementById('result-banner').classList.add('hidden');
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', nextRoom);
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+
+      if (db && currentUser) {
+        subscribeToBoothRoom(nextRoom);
+      } else {
+        updateSyncStatusUI('OFFLINE');
+      }
+    }
+
+    function exportCsvReport() {
+      const headers = ['Membership_ID', 'Status', 'Scanned_At_ISO', 'Scanned_At_Local', 'Next_Eligible_At_ISO', 'Crew_Station', 'Booth_Room'];
+      const rows = state.logs.map((entry) => [
+        `"${String(entry.memberId).replace(/"/g, '""')}"`,
+        entry.status,
+        entry.scannedAt,
+        `"${formatDateTime(entry.scannedAt)}"`,
+        entry.eligibleAt,
+        `"${String(entry.usherLabel || '').replace(/"/g, '""')}"`,
+        `"${state.roomCode}"`,
+      ]);
+
+      const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `${state.roomCode.toLowerCase()}_redemptions_${dateStamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showModalFeedback(`Exported ${state.logs.length} scan records from ${state.roomCode}.`);
+    }
+
+    function importAndMergeCsv(file) {
+      const reader = new FileReader();
+      reader.onload = async function (e) {
+        try {
+          const text = String(e.target.result || '');
+          const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          if (lines.length < 2) {
+            showModalFeedback('CSV file has no data rows to import.');
+            return;
+          }
+
+          let importedCount = 0;
+          const latestPerMember = {};
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = parseCsvLine(lines[i]);
+            if (cols.length < 3) continue;
+
+            const memberId = normalizeMemberId(cols[0]);
+            const status = String(cols[1] || '').trim().toUpperCase();
+            const scannedAt = String(cols[2] || '').trim();
+            if (!memberId || (status !== 'APPROVED' && status !== 'BLOCKED') || Number.isNaN(Date.parse(scannedAt))) {
+              continue;
+            }
+
+            const scannedIso = new Date(scannedAt).toISOString();
+            if (status === 'APPROVED') {
+              if (!latestPerMember[memberId] || scannedIso > latestPerMember[memberId]) {
+                latestPerMember[memberId] = scannedIso;
+              }
+            }
+            importedCount++;
+          }
+
+          // Sync merged approved timestamps into Firestore & local cache
+          for (const [memberId, scannedIso] of Object.entries(latestPerMember)) {
+            const existing = state.memberRecords[memberId];
+            if (!existing || scannedIso > existing.lastApprovedAt) {
+              const rec = {
+                memberId,
+                lastApprovedAt: scannedIso,
+                approvedBy: 'CSV Import',
+                updatedAt: new Date().toISOString(),
+              };
+              state.memberRecords[memberId] = rec;
+              if (db && currentUser) {
+                await setDoc(getRedemptionDocRef(state.roomCode, memberId), rec).catch(() => {});
+              }
+            }
+          }
+
+          saveRoomCache();
+          refreshStatsAndLogs();
+          showModalFeedback(`Synced ${Object.keys(latestPerMember).length} member cooldown records (${importedCount} rows processed).`);
+        } catch (err) {
+          console.error('CSV import failed:', err);
+          showModalFeedback('Could not parse CSV file. Ensure it matches the exported format.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current);
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    function showModalFeedback(msg) {
+      const box = document.getElementById('modal-feedback');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    async function clearEntireBoothRoom() {
+      state.memberRecords = {};
+      state.logs = [];
+      lastApprovedContext = null;
+      lastBlockedMemberId = null;
+      saveRoomCache();
+      refreshStatsAndLogs();
+      document.getElementById('result-banner').classList.add('hidden');
+
+      if (db && currentUser) {
+        try {
+          const redSnap = await getDocs(getRedemptionsColRef(state.roomCode));
+          const logSnap = await getDocs(getLogsColRef(state.roomCode));
+          const batch = writeBatch(db);
+          redSnap.forEach((d) => batch.delete(d.ref));
+          logSnap.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        } catch (err) {
+          console.error('Failed to clear cloud room records:', err);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function updateSoundButtonUI() {
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+    }
+
+    function bindEvents() {
+      // Sound toggle
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveLocalPrefs();
+        updateSoundButtonUI();
+      });
+
+      // Camera start/stop & torch
+      document.getElementById('btn-camera-toggle').addEventListener('click', () => {
+        if (isCameraRunning) stopCamera();
+        else startCamera();
+      });
+      document.getElementById('btn-torch').addEventListener('click', toggleTorch);
+
+      // Scan Next Guest & Resume
+      document.getElementById('btn-scan-next').addEventListener('click', () => {
+        document.getElementById('result-banner').classList.add('hidden');
+        resumeScanningNow();
+        if (!isCameraRunning) {
+          document.getElementById('manual-member-input').focus();
+        }
+      });
+      document.getElementById('btn-resume-overlay').addEventListener('click', resumeScanningNow);
+
+      // Undo last approved scan
+      document.getElementById('btn-undo-last').addEventListener('click', async () => {
+        await undoLastApprovedScan();
+        resumeScanningNow();
+      });
+
+      // Supervisor Reset Cooldown right from Blocked Banner
+      document.getElementById('btn-override-reset').addEventListener('click', () => {
+        if (!lastBlockedMemberId) return;
+        pendingAction = { type: 'RESET_MEMBER', memberId: lastBlockedMemberId };
+        document.getElementById('void-target-id').textContent = lastBlockedMemberId;
+        document.getElementById('void-confirm-toast').classList.remove('hidden');
+      });
+
+      // Manual form submission
+      document.getElementById('manual-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('manual-member-input');
+        if (!input.value.trim()) return;
+        evaluateMembershipScan(input.value);
+        input.value = '';
+      });
+
+      // Log filter pills
+      document.querySelectorAll('.log-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentFilter = btn.dataset.filter;
+          document.querySelectorAll('.log-filter-btn').forEach((b) => {
+            const active = b.dataset.filter === currentFilter;
+            b.className = active
+              ? 'log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white'
+              : 'log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white';
+          });
+          renderLogList();
+        });
+      });
+
+      // Log search input
+      document.getElementById('log-search-input').addEventListener('input', (e) => {
+        searchQuery = normalizeMemberId(e.target.value);
+        renderLogList();
+      });
+
+      // Reset Member Cooldown button inside activity log
+      document.getElementById('log-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-reset-member');
+        if (!btn) return;
+        const memberId = btn.dataset.resetMember;
+        pendingAction = { type: 'RESET_MEMBER', memberId };
+        document.getElementById('void-target-id').textContent = memberId;
+        document.getElementById('void-confirm-toast').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-cancel-void').addEventListener('click', () => {
+        pendingAction = null;
+        document.getElementById('void-confirm-toast').classList.add('hidden');
+      });
+
+      document.getElementById('btn-confirm-void').addEventListener('click', async () => {
+        if (pendingAction && pendingAction.type === 'RESET_MEMBER') {
+          await resetMemberCooldown(pendingAction.memberId);
+        }
+        pendingAction = null;
+        document.getElementById('void-confirm-toast').classList.add('hidden');
+      });
+
+      // Share Booth Modal Controls
+      document.getElementById('btn-open-share').addEventListener('click', openShareModal);
+      document.getElementById('btn-room-badge').addEventListener('click', openShareModal);
+      document.getElementById('btn-close-share').addEventListener('click', () => {
+        document.getElementById('share-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-copy-link').addEventListener('click', () => {
+        const urlInput = document.getElementById('share-url-input');
+        urlInput.select();
+        urlInput.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+        document.getElementById('copy-link-feedback').classList.remove('hidden');
+      });
+
+      document.getElementById('room-switch-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = document.getElementById('room-code-input').value;
+        if (!val.trim()) return;
+        switchBoothRoom(val);
+        openShareModal(); // Refresh QR & URL for new room
+      });
+
+      document.getElementById('usher-label-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = document.getElementById('usher-name-input').value.trim();
+        if (!val) return;
+        state.usherLabel = val;
+        saveLocalPrefs();
+        document.getElementById('share-modal').classList.add('hidden');
+      });
+
+      // Cooldown Rules Modal Controls
+      const openCooldownModal = () => {
+        updateCooldownRuleUI();
+        document.getElementById('cooldown-modal-feedback').classList.add('hidden');
+        document.getElementById('cooldown-modal').classList.remove('hidden');
+      };
+      document.getElementById('btn-open-cooldown').addEventListener('click', openCooldownModal);
+      document.getElementById('btn-cooldown-modal').addEventListener('click', openCooldownModal);
+      document.getElementById('btn-close-cooldown').addEventListener('click', () => {
+        document.getElementById('cooldown-modal').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.cooldown-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const mode = btn.dataset.presetMode;
+          const value = Number(btn.dataset.presetVal) || 7;
+          const unit = btn.dataset.presetUnit || 'DAYS';
+          await saveCooldownConfig({ mode, value, unit });
+          const fb = document.getElementById('cooldown-modal-feedback');
+          fb.textContent = `Updated & synced across room: ${formatCooldownRuleText()}`;
+          fb.classList.remove('hidden');
+        });
+      });
+
+      document.getElementById('custom-cooldown-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const value = Math.max(1, Number(document.getElementById('custom-cooldown-value').value) || 1);
+        const unit = document.getElementById('custom-cooldown-unit').value;
+        await saveCooldownConfig({ mode: 'DURATION', value, unit });
+        const fb = document.getElementById('cooldown-modal-feedback');
+        fb.textContent = `Custom rule synced across room: ${formatCooldownRuleText()}`;
+        fb.classList.remove('hidden');
+      });
+
+      // CSV & Backup Modal Controls
+      document.getElementById('btn-open-data').addEventListener('click', () => {
+        document.getElementById('modal-feedback').classList.add('hidden');
+        document.getElementById('reset-confirm-input').value = '';
+        document.getElementById('data-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-data').addEventListener('click', () => {
+        document.getElementById('data-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportCsvReport);
+      document.getElementById('input-import-csv').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          importAndMergeCsv(file);
+          e.target.value = '';
+        }
+      });
+
+      document.getElementById('btn-reset-data').addEventListener('click', async () => {
+        const confirmText = document.getElementById('reset-confirm-input').value.trim().toUpperCase();
+        if (confirmText !== 'RESET') {
+          showModalFeedback('Type "RESET" in the box first to confirm clearing this booth room.');
+          return;
+        }
+        await clearEntireBoothRoom();
+        document.getElementById('reset-confirm-input').value = '';
+        showModalFeedback(`All redemption records in ${state.roomCode} have been cleared.`);
+      });
+    }
+
+    // Boot sequence
+    loadLocalPrefsAndCache();
+    updateSoundButtonUI();
+    updateCooldownRuleUI();
+    refreshStatsAndLogs();
+    bindEvents();
+    initFirebaseSync();
+  </script>
+</body>
+</html>
