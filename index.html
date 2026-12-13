@@ -6,7 +6,7 @@
   <title>Membership ID Scanner</title>
   <!-- html5-qrcode library for live camera & gallery barcode scanning -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <!-- Tesseract.js for OCR text recognition fallback on gallery images (e.g., ID00000000) -->
+  <!-- Tesseract.js for OCR text recognition fallback on gallery images (e.g., ID0993000125912) -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -24,6 +24,10 @@
       --danger-bg: rgba(239, 68, 68, 0.16);
       --warning: #f59e0b;
       --warning-bg: rgba(245, 158, 11, 0.16);
+      --purple: #a855f7;
+      --purple-bg: rgba(168, 85, 247, 0.16);
+      --cyan: #06b6d4;
+      --cyan-bg: rgba(6, 182, 212, 0.16);
     }
 
     * {
@@ -38,8 +42,8 @@
       background-color: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      padding: 16px 16px 40px;
-      max-width: 520px;
+      padding: 16px 16px 44px;
+      max-width: 540px;
       margin: 0 auto;
     }
 
@@ -84,6 +88,54 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+    }
+
+    /* Journey Checklists */
+    .journey-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .journey-toggle-card {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .journey-toggle-card.sample-on {
+      border-color: var(--cyan);
+      background: rgba(6, 182, 212, 0.08);
+    }
+
+    .journey-toggle-card.photobooth-on {
+      border-color: var(--purple);
+      background: rgba(168, 85, 247, 0.08);
+    }
+
+    .j-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .j-count {
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .journey-hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.35;
     }
 
     /* Scanner Viewport */
@@ -189,11 +241,50 @@
       display: none;
     }
 
-    /* Manual input fallback */
+    /* Manual & Batch Input */
     .manual-row {
       display: flex;
       gap: 8px;
       margin-top: 10px;
+    }
+
+    .batch-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .batch-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .batch-preview-badge {
+      font-weight: 700;
+      color: #60a5fa;
+    }
+
+    textarea {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      width: 100%;
+      min-height: 84px;
+      resize: vertical;
+      outline: none;
+      line-height: 1.45;
+    }
+
+    textarea:focus {
+      border-color: var(--primary);
     }
 
     input[type="text"], input[type="number"], select {
@@ -360,7 +451,7 @@
       line-height: 1.4;
     }
 
-    /* OCR Processing Toast */
+    /* Bulk OCR / Batch Summary Box */
     .ocr-progress {
       display: none;
       margin-top: 10px;
@@ -372,6 +463,21 @@
       color: #fcd34d;
       text-align: center;
       font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .bulk-summary {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+      max-height: 180px;
+      overflow-y: auto;
     }
 
     /* Cooldown Settings */
@@ -403,6 +509,7 @@
       display: inline-block;
       width: 46px;
       height: 26px;
+      flex-shrink: 0;
     }
 
     .switch input {
@@ -443,8 +550,8 @@
     /* Stats & History */
     .stats-bar {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
       margin-bottom: 12px;
     }
 
@@ -452,20 +559,44 @@
       background: #0f172a;
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 8px;
+      padding: 8px 4px;
       text-align: center;
     }
 
     .stat-val {
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 800;
       color: var(--text);
     }
 
     .stat-lbl {
-      font-size: 0.7rem;
+      font-size: 0.66rem;
       color: var(--muted);
       text-transform: uppercase;
+    }
+
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .filter-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
     }
 
     .history-list {
@@ -506,16 +637,17 @@
     .h-sub {
       font-size: 0.75rem;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 3px;
     }
 
     .h-badge {
-      font-size: 0.68rem;
+      font-size: 0.67rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 6px;
       text-transform: uppercase;
-      margin-left: 6px;
+      margin-left: 5px;
+      display: inline-block;
     }
 
     .h-badge.dup {
@@ -526,6 +658,16 @@
     .h-badge.ok {
       background: var(--success-bg);
       color: #34d399;
+    }
+
+    .h-badge.sample {
+      background: var(--cyan-bg);
+      color: #22d3ee;
+    }
+
+    .h-badge.photobooth {
+      background: var(--purple-bg);
+      color: #c084fc;
     }
 
     .empty-state {
@@ -547,6 +689,42 @@
     <span class="badge-permanent">Local Storage Saved</span>
   </header>
 
+  <!-- Active Journey Checklists (Sample & Photobooth) -->
+  <div class="card">
+    <div class="card-title">
+      <span>Active Journey Checklists</span>
+      <span id="active-journey-indicator" style="font-size:0.74rem; color:#94a3b8;">None Selected</span>
+    </div>
+
+    <div class="journey-grid">
+      <div class="journey-toggle-card" id="sample-card">
+        <div>
+          <div class="j-name">Sample</div>
+          <div class="j-count" id="sample-count">0 joined</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="checklist-sample" onchange="onJourneyToggle('Sample')" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="journey-toggle-card" id="photobooth-card">
+        <div>
+          <div class="j-name">Photobooth</div>
+          <div class="j-count" id="photobooth-count">0 joined</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="checklist-photobooth" onchange="onJourneyToggle('Photobooth')" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="journey-hint">
+      Turn on <b>Sample</b> and/or <b>Photobooth</b> before scanning or batch logging so every ID is tagged automatically.
+    </div>
+  </div>
+
   <!-- Live Status Banner -->
   <div id="status-box" class="status-box">
     <div class="status-header">
@@ -558,35 +736,55 @@
     <div class="status-actions" id="status-actions"></div>
   </div>
 
-  <!-- Scanner Card -->
+  <!-- Scanner & Batch Logger Card -->
   <div class="card">
     <div class="card-title">
-      <span>Scan or Import Barcode / ID</span>
+      <span>Scan, Gallery OCR, or Batch Log</span>
       <span id="cam-status" style="font-size:0.72rem; color:var(--muted);">Camera Idle</span>
     </div>
 
     <div id="reader">
       <div class="placeholder-cam" id="cam-placeholder">
-        Tap <b>Start Camera</b> to scan live, or <b>From Gallery</b> to read barcode or <b>ID00000000</b> text.
+        Tap <b>Start Camera</b> for live scan, <b>Bulk Gallery (OCR)</b> for photos, or paste multiple IDs below.
       </div>
     </div>
     <div id="file-scanner-hidden"></div>
 
     <div class="ocr-progress" id="ocr-progress">
-      Barcode not detected — reading ID text (ID00000000) from image...
+      Processing gallery images...
     </div>
+
+    <div class="bulk-summary" id="bulk-summary"></div>
 
     <div class="btn-row">
       <button class="btn-primary" id="btn-toggle-cam" onclick="toggleCamera()">Start Camera</button>
       <label class="file-btn btn-secondary" for="gallery-input">
-        From Gallery
+        Bulk Gallery (OCR)
       </label>
-      <input type="file" id="gallery-input" accept="image/*" onchange="handleGalleryUpload(event)" />
+      <input type="file" id="gallery-input" accept="image/*" multiple onchange="handleBulkGalleryUpload(event)" />
     </div>
 
+    <!-- Single Manual Entry -->
     <div class="manual-row">
-      <input type="text" id="manual-id" placeholder="Or type Membership ID manually..." onkeydown="if(event.key==='Enter') submitManual()" />
+      <input type="text" id="manual-id" placeholder="Single ID (e.g. ID0993000125912)..." onkeydown="if(event.key==='Enter') submitManual()" />
       <button class="btn-secondary" onclick="submitManual()" style="width:auto; white-space:nowrap;">Log ID</button>
+    </div>
+
+    <!-- Batch Logger for Multiple IDs at Once -->
+    <div class="batch-box">
+      <div class="batch-header">
+        <span>Batch Logger (Paste many IDs at once)</span>
+        <span class="batch-preview-badge" id="batch-count-badge">0 IDs detected</span>
+      </div>
+      <textarea
+        id="batch-ids-input"
+        placeholder="Paste multiple IDs separated by new line, comma, or space:&#10;ID0993000125912&#10;ID0993000125630, ID0993000125911"
+        oninput="updateBatchCountPreview()"
+      ></textarea>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="btn-primary" onclick="submitBatchIds()">Log All Batch IDs</button>
+        <button class="btn-secondary" onclick="clearBatchBox()">Clear Box</button>
+      </div>
     </div>
   </div>
 
@@ -639,8 +837,12 @@
         <div class="stat-lbl">Total Scans</div>
       </div>
       <div class="stat-pill">
-        <div class="stat-val" id="stat-unique" style="color:#34d399;">0</div>
-        <div class="stat-lbl">Unique IDs</div>
+        <div class="stat-val" id="stat-sample" style="color:#22d3ee;">0</div>
+        <div class="stat-lbl">Sample</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-val" id="stat-photobooth" style="color:#c084fc;">0</div>
+        <div class="stat-lbl">Photobooth</div>
       </div>
       <div class="stat-pill">
         <div class="stat-val" id="stat-dups" style="color:#f87171;">0</div>
@@ -648,7 +850,14 @@
       </div>
     </div>
 
-    <input type="text" id="search-input" placeholder="Search Membership ID..." oninput="renderHistory()" />
+    <div class="filter-pills">
+      <button class="filter-pill active" id="filter-all" onclick="setJourneyFilter('ALL')">All</button>
+      <button class="filter-pill" id="filter-sample" onclick="setJourneyFilter('Sample')">Sample Journey</button>
+      <button class="filter-pill" id="filter-photobooth" onclick="setJourneyFilter('Photobooth')">Photobooth Journey</button>
+      <button class="filter-pill" id="filter-none" onclick="setJourneyFilter('None')">Untagged</button>
+    </div>
+
+    <input type="text" id="search-input" placeholder="Search Membership ID or Journey..." oninput="renderHistory()" />
 
     <div class="btn-row-3">
       <button class="btn-secondary btn-sm" onclick="exportCSV()">Export CSV</button>
@@ -664,7 +873,7 @@
     <div class="modal-card" id="modal-card">
       <div class="modal-icon" id="modal-icon">✓</div>
       <div class="modal-title" id="modal-title">Guest Logged!</div>
-      <div class="modal-id" id="modal-id">ID00000000</div>
+      <div class="modal-id" id="modal-id">ID0993000125912</div>
       <div class="modal-sub" id="modal-sub">Saved to history. Ready for the next guest.</div>
       <div id="modal-extra-actions" style="display:flex; gap:8px; justify-content:center; margin-bottom:10px; flex-wrap:wrap;"></div>
       <button class="btn-next-guest" onclick="handleNextGuest()">Next Guest →</button>
@@ -680,19 +889,24 @@
   let settings = {
     enabled: true,
     preset: "weekly", // weekly | hours | days | minutes | forever
-    value: 24
+    value: 24,
+    sampleChecklist: false,
+    photoboothChecklist: false
   };
 
+  let activeJourneyFilter = "ALL";
   let html5QrCode = null;
   let isCameraRunning = false;
   let scanPausedForModal = false;
   let resumeCameraOnNextGuest = false;
   let lastScannedBuffer = { code: null, time: 0 };
+  let sharedTesseractWorker = null;
 
   // Initialize App
   window.addEventListener("DOMContentLoaded", () => {
     loadData();
     requestPersistentStorage();
+    renderJourneyUI();
     renderSettingsUI();
     renderHistory();
   });
@@ -721,6 +935,7 @@
 
   function persistLogs() {
     localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+    renderJourneyUI();
     renderHistory();
   }
 
@@ -729,9 +944,63 @@
     settings.preset = document.getElementById("cooldown-preset").value;
     const val = parseInt(document.getElementById("cooldown-value").value, 10);
     settings.value = isNaN(val) || val < 1 ? 1 : val;
+    settings.sampleChecklist = document.getElementById("checklist-sample").checked;
+    settings.photoboothChecklist = document.getElementById("checklist-photobooth").checked;
 
     localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    renderJourneyUI();
     renderSettingsUI();
+  }
+
+  function onJourneyToggle() {
+    saveSettings();
+  }
+
+  function getActiveJourneys() {
+    const journeys = [];
+    if (settings.sampleChecklist) journeys.push("Sample");
+    if (settings.photoboothChecklist) journeys.push("Photobooth");
+    return journeys;
+  }
+
+  function getEntryJourneys(entry) {
+    if (Array.isArray(entry.journeys)) return entry.journeys;
+    if (typeof entry.journey === "string" && entry.journey) return [entry.journey];
+    return [];
+  }
+
+  function renderJourneyUI() {
+    const sChk = document.getElementById("checklist-sample");
+    const pChk = document.getElementById("checklist-photobooth");
+    const sCard = document.getElementById("sample-card");
+    const pCard = document.getElementById("photobooth-card");
+    const indicator = document.getElementById("active-journey-indicator");
+
+    sChk.checked = !!settings.sampleChecklist;
+    pChk.checked = !!settings.photoboothChecklist;
+
+    sCard.classList.toggle("sample-on", !!settings.sampleChecklist);
+    pCard.classList.toggle("photobooth-on", !!settings.photoboothChecklist);
+
+    const sampleIds = new Set();
+    const photoboothIds = new Set();
+    logs.forEach((item) => {
+      const js = getEntryJourneys(item);
+      if (js.includes("Sample")) sampleIds.add(item.id.toLowerCase());
+      if (js.includes("Photobooth")) photoboothIds.add(item.id.toLowerCase());
+    });
+
+    document.getElementById("sample-count").textContent = `${sampleIds.size} guest(s)`;
+    document.getElementById("photobooth-count").textContent = `${photoboothIds.size} guest(s)`;
+
+    const active = getActiveJourneys();
+    if (active.length === 0) {
+      indicator.textContent = "None Selected";
+      indicator.style.color = "#94a3b8";
+    } else {
+      indicator.textContent = `Logging: ${active.join(" + ")}`;
+      indicator.style.color = "#34d399";
+    }
   }
 
   function applyPreset() {
@@ -773,7 +1042,6 @@
     }
   }
 
-  // ISO Week helper (Monday to Sunday)
   function getWeekKey(timestamp) {
     const d = new Date(timestamp);
     const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -784,7 +1052,7 @@
     return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
   }
 
-  function checkCooldown(memberId, nowTs) {
+  function checkCooldown(memberId, nowTs, journeys) {
     if (!settings.enabled) return { isDuplicate: false, previousLog: null, remainingText: "" };
 
     const matching = logs.filter(
@@ -837,12 +1105,14 @@
     return { isDuplicate: false, previousLog: latest, remainingText: "" };
   }
 
-  // Process any scanned/uploaded/typed barcode or OCR ID
-  function processMembershipId(rawCode, source = "Camera") {
-    if (scanPausedForModal && source === "Camera") return;
+  // Process any scanned/uploaded/typed/batch barcode or ID
+  function processMembershipId(rawCode, source = "Camera", options = { showModal: true, silentBeep: false }) {
+    const showModal = options && typeof options.showModal === "boolean" ? options.showModal : true;
+    const silentBeep = options && typeof options.silentBeep === "boolean" ? options.silentBeep : false;
+    if (scanPausedForModal && source === "Camera") return null;
 
-    const cleanId = String(rawCode || "").trim();
-    if (!cleanId) return;
+    const cleanId = String(rawCode || "").trim().toUpperCase();
+    if (!cleanId) return null;
 
     const nowTs = Date.now();
     if (
@@ -850,16 +1120,19 @@
       lastScannedBuffer.code === cleanId &&
       nowTs - lastScannedBuffer.time < 2000
     ) {
-      return;
+      return null;
     }
     lastScannedBuffer = { code: cleanId, time: nowTs };
 
-    const check = checkCooldown(cleanId, nowTs);
+    const activeJourneys = getActiveJourneys();
+    const check = checkCooldown(cleanId, nowTs, activeJourneys);
+
     const entry = {
       uid: "log_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
       id: cleanId,
       timestamp: nowTs,
       source: source,
+      journeys: activeJourneys,
       isDuplicate: check.isDuplicate,
       cooldownCleared: false
     };
@@ -867,18 +1140,20 @@
     logs.unshift(entry);
     persistLogs();
     showStatusBanner(entry, check);
-    playBeep(!check.isDuplicate);
+    if (!silentBeep) playBeep(!check.isDuplicate);
 
-    // Pause live camera while modal is open so it doesn't keep scanning behind popup
-    if (isCameraRunning && html5QrCode) {
-      scanPausedForModal = true;
-      try {
-        html5QrCode.pause(true);
-        document.getElementById("cam-status").textContent = "Paused (Tap Next Guest)";
-      } catch (e) {}
+    if (showModal) {
+      if (isCameraRunning && html5QrCode) {
+        scanPausedForModal = true;
+        try {
+          html5QrCode.pause(true);
+          document.getElementById("cam-status").textContent = "Paused (Tap Next Guest)";
+        } catch (e) {}
+      }
+      showNextGuestModal(entry, check);
     }
 
-    showNextGuestModal(entry, check);
+    return entry;
   }
 
   function showNextGuestModal(entry, check) {
@@ -890,6 +1165,9 @@
     const sub = document.getElementById("modal-sub");
     const extraActions = document.getElementById("modal-extra-actions");
 
+    const js = getEntryJourneys(entry);
+    const journeyText = js.length ? `Journey: <b>${js.join(" + ")}</b>` : "Journey: <b>Untagged</b>";
+
     idEl.textContent = entry.id;
     extraActions.innerHTML = "";
 
@@ -897,7 +1175,7 @@
       card.classList.add("dup-mode");
       icon.textContent = "!";
       title.textContent = "Duplicate Flagged!";
-      sub.innerHTML = `Previously scanned on <b>${formatDateTime(check.previousLog.timestamp)}</b> (${check.previousLog.source}).<br/>${check.remainingText}`;
+      sub.innerHTML = `${journeyText}<br/>Previously scanned on <b>${formatDateTime(check.previousLog.timestamp)}</b> (${check.previousLog.source}).<br/>${check.remainingText}`;
 
       const btnClear = document.createElement("button");
       btnClear.className = "btn-success btn-sm";
@@ -907,7 +1185,7 @@
         card.classList.remove("dup-mode");
         icon.textContent = "✓";
         title.textContent = "Cooldown Removed & Valid!";
-        sub.textContent = `Cooldown cleared for ${entry.id}. Tap Next Guest to continue.`;
+        sub.innerHTML = `${journeyText}<br/>Cooldown cleared for ${entry.id}. Tap Next Guest to continue.`;
         extraActions.innerHTML = "";
       };
       extraActions.appendChild(btnClear);
@@ -925,7 +1203,7 @@
       card.classList.remove("dup-mode");
       icon.textContent = "✓";
       title.textContent = "Scan Successful!";
-      sub.textContent = `Logged via ${entry.source} at ${formatDateTime(entry.timestamp)}.`;
+      sub.innerHTML = `${journeyText}<br/>Logged via ${entry.source} at ${formatDateTime(entry.timestamp)}.`;
     }
 
     modal.classList.add("show");
@@ -957,6 +1235,9 @@
     const metaEl = document.getElementById("status-meta");
     const actionsEl = document.getElementById("status-actions");
 
+    const js = getEntryJourneys(entry);
+    const jLabel = js.length ? js.join(" + ") : "No Checklist Active";
+
     box.className = "status-box " + (entry.isDuplicate ? "dup" : "ok");
     tag.textContent = entry.isDuplicate ? "DUPLICATE FLAGGED" : "VALID & SAVED";
     timeEl.textContent = `${formatDateTime(entry.timestamp)} (${entry.source})`;
@@ -965,6 +1246,7 @@
 
     if (entry.isDuplicate && check.previousLog) {
       metaEl.innerHTML = `
+        <b>Journey:</b> ${escapeHtml(jLabel)}<br/>
         <b>Previous Scan:</b> ${formatDateTime(check.previousLog.timestamp)} via ${check.previousLog.source}<br/>
         ${check.remainingText}
       `;
@@ -984,7 +1266,7 @@
       };
       actionsEl.appendChild(btnDel);
     } else {
-      metaEl.textContent = "Membership ID permanently saved to phone storage.";
+      metaEl.innerHTML = `<b>Journey:</b> ${escapeHtml(jLabel)} • Saved to phone storage.`;
     }
   }
 
@@ -1018,6 +1300,7 @@
       logs = [];
       persistLogs();
       document.getElementById("status-box").style.display = "none";
+      document.getElementById("bulk-summary").style.display = "none";
     }
   }
 
@@ -1056,7 +1339,7 @@
           aspectRatio: 1.333
         },
         (decodedText) => {
-          processMembershipId(decodedText, "Camera");
+          processMembershipId(decodedText, "Camera", { showModal: true });
         },
         () => {}
       );
@@ -1067,95 +1350,179 @@
       btn.className = "btn-danger";
       statusLbl.textContent = "Scanning Live";
     } catch (err) {
-      alert("Camera access failed. Ensure HTTPS or localhost is used, or use 'From Gallery'.\n\nDetails: " + err);
+      alert("Camera access failed. Ensure HTTPS or localhost is used, or use 'Bulk Gallery (OCR)'.\n\nDetails: " + err);
       statusLbl.textContent = "Camera Error";
       if (placeholder) placeholder.style.display = "block";
     }
   }
 
-  // Extract ID00000000 pattern from OCR text
+  // Crop & enhance contrast around the lower/middle card region where ID0993000125912 sits on phone screenshots
+  function createEnhancedCropCanvas(img, cropTopRatio, cropHeightRatio) {
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    const sy = Math.max(0, Math.floor(srcH * cropTopRatio));
+    const sh = Math.min(srcH - sy, Math.floor(srcH * cropHeightRatio));
+
+    const scale = srcW < 1200 ? 2 : 1.5;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(srcW * scale);
+    canvas.height = Math.floor(sh * scale);
+
+    const ctx = canvas.getContext("2d");
+    ctx.filter = "contrast(1.45) grayscale(1)";
+    ctx.drawImage(img, 0, sy, srcW, sh, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+  }
+
+  // Extract ID0993000125912 or ID00000000 style IDs from OCR text
   function extractMembershipIdFromText(rawText) {
     if (!rawText) return null;
-    // Normalize common OCR confusions around "ID" prefix (e.g., 1D00000000 or lD00000000 -> ID00000000)
-    const normalized = rawText
+
+    const cleaned = rawText
       .toUpperCase()
-      .replace(/\b[1IL]D\s*([0-9]{5,14})\b/g, "ID$1")
-      .replace(/ID\s+([0-9]{5,14})/g, "ID$1");
+      .replace(/[|]/g, "I")
+      .replace(/ [1IL]D\s*[-:]?\s*([0-9]{6,16}) /g, "ID$1")
+      .replace(/ ID\s+([0-9]{6,16}) /g, "ID$1");
 
-    // Primary match: "ID" followed by digits (e.g. ID00000000)
-    const idMatch = normalized.match(/\bID[0-9]{5,14}\b/);
-    if (idMatch) return idMatch[0];
+    const numericIdMatch = cleaned.match(/ ID[0-9]{6,16} /);
+    if (numericIdMatch) return numericIdMatch[0];
 
-    // Secondary match: "ID" followed by alphanumeric code
-    const alphaMatch = normalized.match(/\bID[A-Z0-9]{5,14}\b/);
-    if (alphaMatch) return alphaMatch[0];
+    const alphaIdMatch = cleaned.match(/ ID[A-Z0-9]{6,16} /);
+    if (alphaIdMatch) return alphaIdMatch[0];
+
+    const longDigitMatch = cleaned.match(/ 099[0-9]{8,12} /) || cleaned.match(/ [0-9]{11,14} /);
+    if (longDigitMatch) return "ID" + longDigitMatch[0];
 
     return null;
   }
 
-  // OCR Fallback using Tesseract.js when barcode cannot be decoded from gallery image
-  async function runOcrFallback(file) {
-    const progressEl = document.getElementById("ocr-progress");
-    progressEl.style.display = "block";
-    progressEl.textContent = "Barcode unreadable — scanning text for ID00000000...";
-
-    try {
-      if (typeof Tesseract === "undefined") {
-        throw new Error("OCR library unavailable offline.");
-      }
-      const result = await Tesseract.recognize(file, "eng", {
-        logger: (m) => {
-          if (m.status === "recognizing text") {
-            const pct = Math.round((m.progress || 0) * 100);
-            progressEl.textContent = `Reading ID text from image... ${pct}%`;
-          }
-        }
-      });
-
-      const text = result && result.data ? result.data.text : "";
-      const extractedId = extractMembershipIdFromText(text);
-      return extractedId;
-    } finally {
-      progressEl.style.display = "none";
+  async function getOcrWorker() {
+    if (sharedTesseractWorker) return sharedTesseractWorker;
+    if (typeof Tesseract === "undefined") {
+      throw new Error("Tesseract OCR not loaded.");
     }
+    sharedTesseractWorker = await Tesseract.createWorker("eng");
+    return sharedTesseractWorker;
   }
 
-  // Gallery / Image Upload Scanner (1. Barcode Scan -> 2. OCR Text Recognition Fallback)
-  async function handleGalleryUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
+  async function runOcrOnImageFile(file, onStageUpdate) {
+    const worker = await getOcrWorker();
+
+    if (onStageUpdate) onStageUpdate("Reading full image text...");
+    const fullRes = await worker.recognize(file);
+    const fullText = fullRes && fullRes.data ? fullRes.data.text : "";
+    const fullMatch = extractMembershipIdFromText(fullText);
+    if (fullMatch) return fullMatch;
+
+    if (onStageUpdate) onStageUpdate("Zooming into ID text area...");
+    const img = await loadImageFromFile(file);
+    const croppedCanvas = createEnhancedCropCanvas(img, 0.35, 0.45);
+    const cropRes = await worker.recognize(croppedCanvas);
+    const cropText = cropRes && cropRes.data ? cropRes.data.text : "";
+    return extractMembershipIdFromText(cropText);
+  }
+
+  // Bulk Gallery Upload (supports 1 or many images)
+  async function handleBulkGalleryUpload(event) {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
 
     const wasRunning = isCameraRunning;
     if (wasRunning) {
       await toggleCamera();
     }
 
-    const fileScanner = new Html5Qrcode("file-scanner-hidden");
-    let detectedId = null;
-    let scanMethod = "Gallery Barcode";
+    const progressEl = document.getElementById("ocr-progress");
+    const summaryEl = document.getElementById("bulk-summary");
+    progressEl.style.display = "block";
+    summaryEl.style.display = "none";
 
-    try {
-      detectedId = await fileScanner.scanFile(file, true);
-    } catch (barcodeErr) {
-      // Barcode failed -> Fallback to OCR text recognition for "ID00000000"
+    const fileScanner = new Html5Qrcode("file-scanner-hidden");
+    const isBulk = files.length > 1;
+    const results = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      progressEl.textContent = `Image ${i + 1} of ${files.length} (${file.name}): Checking barcode...`;
+
+      let detectedId = null;
+      let method = "Gallery Barcode";
+
       try {
-        detectedId = await runOcrFallback(file);
-        scanMethod = "Gallery Text OCR";
-      } catch (ocrErr) {
-        console.error("OCR error:", ocrErr);
+        detectedId = await fileScanner.scanFile(file, true);
+      } catch (barcodeErr) {
+        try {
+          detectedId = await runOcrOnImageFile(file, (stage) => {
+            progressEl.textContent = `Image ${i + 1}/${files.length} (${file.name}): ${stage}`;
+          });
+          method = "Gallery Text OCR";
+        } catch (ocrErr) {
+          console.error("OCR failed on", file.name, ocrErr);
+        }
       }
-    } finally {
-      try { fileScanner.clear(); } catch (e) {}
-      event.target.value = "";
+
+      if (detectedId) {
+        const logged = processMembershipId(detectedId, method, { showModal: !isBulk, silentBeep: isBulk });
+        results.push({
+          fileName: file.name,
+          id: detectedId,
+          method,
+          isDuplicate: logged ? logged.isDuplicate : false,
+          ok: true
+        });
+      } else {
+        results.push({
+          fileName: file.name,
+          id: null,
+          method: "Failed",
+          ok: false
+        });
+      }
     }
 
-    if (detectedId) {
-      if (wasRunning) resumeCameraOnNextGuest = true;
-      processMembershipId(detectedId, scanMethod);
-    } else {
-      alert("Could not detect a barcode or an ID text (e.g., ID00000000) in that image. Try cropping closer or enter it manually.");
+    try { fileScanner.clear(); } catch (e) {}
+    event.target.value = "";
+    progressEl.style.display = "none";
+
+    if (isBulk) {
+      playBeep(true);
+      const okCount = results.filter((r) => r.ok).length;
+      const failCount = results.length - okCount;
+      const lines = results.map((r) =>
+        r.ok
+          ? `• <b>${escapeHtml(r.id)}</b> (${escapeHtml(r.method)})${r.isDuplicate ? ' <span style="color:#f87171;">[DUP]</span>' : ""}`
+          : `• <span style="color:#f87171;">Unreadable:</span> ${escapeHtml(r.fileName)}`
+      );
+      summaryEl.style.display = "block";
+      summaryEl.innerHTML = `<b>Bulk Gallery Import Complete:</b> ${okCount} logged, ${failCount} failed<br/>${lines.join("<br/>")}`;
       if (wasRunning) {
         await toggleCamera();
+      }
+    } else {
+      const single = results[0];
+      if (single && single.ok) {
+        if (wasRunning) resumeCameraOnNextGuest = true;
+      } else {
+        alert(`Could not read barcode or ID text from "${single.fileName}". Try cropping closer to the ID or enter it manually.`);
+        if (wasRunning) {
+          await toggleCamera();
+        }
       }
     }
   }
@@ -1164,8 +1531,90 @@
     const input = document.getElementById("manual-id");
     const val = input.value.trim();
     if (!val) return;
-    processMembershipId(val, "Manual");
+    processMembershipId(val, "Manual", { showModal: true });
     input.value = "";
+  }
+
+  // Parse multiple IDs from batch textarea (newlines, commas, semicolons, tabs, spaces)
+  function parseBatchIds(rawText) {
+    if (!rawText) return [];
+    return rawText
+      .split(/[
+,;	\s]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => s.length > 0);
+  }
+
+  function updateBatchCountPreview() {
+    const raw = document.getElementById("batch-ids-input").value;
+    const ids = parseBatchIds(raw);
+    const badge = document.getElementById("batch-count-badge");
+    badge.textContent = `${ids.length} ID${ids.length === 1 ? "" : "s"} detected`;
+  }
+
+  function clearBatchBox() {
+    document.getElementById("batch-ids-input").value = "";
+    updateBatchCountPreview();
+  }
+
+  function submitBatchIds() {
+    const textarea = document.getElementById("batch-ids-input");
+    const ids = parseBatchIds(textarea.value);
+    if (!ids.length) {
+      alert("Paste or type at least one Membership ID in the batch box first.");
+      return;
+    }
+
+    const activeJourneys = getActiveJourneys();
+    const jLabel = activeJourneys.length ? activeJourneys.join(" + ") : "Untagged";
+
+    const results = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const entry = processMembershipId(id, "Batch Input", {
+        showModal: false,
+        silentBeep: true
+      });
+      if (entry) {
+        results.push(entry);
+      }
+    }
+
+    const dupCount = results.filter((r) => r.isDuplicate).length;
+    const validCount = results.length - dupCount;
+    playBeep(dupCount === 0);
+
+    const summaryEl = document.getElementById("bulk-summary");
+    const lines = results.map((r) =>
+      r.isDuplicate
+        ? `• <b>${escapeHtml(r.id)}</b> — <span style="color:#f87171;">DUPLICATE FLAGGED</span>`
+        : `• <b>${escapeHtml(r.id)}</b> — <span style="color:#34d399;">Valid</span>`
+    );
+
+    summaryEl.style.display = "block";
+    summaryEl.innerHTML = `
+      <b>Batch Logged (${results.length} IDs • Journey: ${escapeHtml(jLabel)}):</b>
+      <span style="color:#34d399;">${validCount} valid</span>,
+      <span style="color:#f87171;">${dupCount} duplicate</span><br/>
+      ${lines.join("<br/>")}
+    `;
+
+    textarea.value = "";
+    updateBatchCountPreview();
+  }
+
+  function setJourneyFilter(filterName) {
+    activeJourneyFilter = filterName;
+    document.querySelectorAll(".filter-pill").forEach((btn) => btn.classList.remove("active"));
+    const mapId = {
+      ALL: "filter-all",
+      Sample: "filter-sample",
+      Photobooth: "filter-photobooth",
+      None: "filter-none"
+    };
+    const activeBtn = document.getElementById(mapId[filterName]);
+    if (activeBtn) activeBtn.classList.add("active");
+    renderHistory();
   }
 
   // Render History & Stats
@@ -1173,30 +1622,51 @@
     const listEl = document.getElementById("history-list");
     const query = document.getElementById("search-input").value.trim().toLowerCase();
 
-    const filtered = query
-      ? logs.filter((item) => item.id.toLowerCase().includes(query))
-      : logs;
+    const filtered = logs.filter((item) => {
+      const js = getEntryJourneys(item);
+      if (activeJourneyFilter === "Sample" && !js.includes("Sample")) return false;
+      if (activeJourneyFilter === "Photobooth" && !js.includes("Photobooth")) return false;
+      if (activeJourneyFilter === "None" && js.length > 0) return false;
 
-    const uniqueSet = new Set(logs.map((l) => l.id.toLowerCase()));
+      if (!query) return true;
+      return (
+        item.id.toLowerCase().includes(query) ||
+        js.join(" ").toLowerCase().includes(query) ||
+        item.source.toLowerCase().includes(query)
+      );
+    });
+
+    const sampleCount = logs.filter((l) => getEntryJourneys(l).includes("Sample")).length;
+    const photoboothCount = logs.filter((l) => getEntryJourneys(l).includes("Photobooth")).length;
     const dupCount = logs.filter((l) => l.isDuplicate).length;
 
     document.getElementById("stat-total").textContent = logs.length;
-    document.getElementById("stat-unique").textContent = uniqueSet.size;
+    document.getElementById("stat-sample").textContent = sampleCount;
+    document.getElementById("stat-photobooth").textContent = photoboothCount;
     document.getElementById("stat-dups").textContent = dupCount;
     document.getElementById("storage-count").textContent = `${logs.length} logs`;
 
     if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="empty-state">No membership scans logged yet.</div>`;
+      listEl.innerHTML = `<div class="empty-state">No matching membership scans found.</div>`;
       return;
     }
 
     listEl.innerHTML = filtered
       .map((item) => {
-        const badgeHtml = item.isDuplicate
+        const js = getEntryJourneys(item);
+        const statusBadge = item.isDuplicate
           ? `<span class="h-badge dup">Duplicate</span>`
           : item.cooldownCleared
           ? `<span class="h-badge ok">Cooldown Cleared</span>`
           : `<span class="h-badge ok">Valid</span>`;
+
+        const journeyBadges = js
+          .map((j) =>
+            j === "Sample"
+              ? `<span class="h-badge sample">Sample</span>`
+              : `<span class="h-badge photobooth">Photobooth</span>`
+          )
+          .join("");
 
         const resetBtn = item.isDuplicate
           ? `<button class="btn-success btn-sm" onclick="removeCooldownForId('${escapeHtml(item.id)}', '${item.uid}')">Clear CD</button>`
@@ -1205,7 +1675,7 @@
         return `
           <div class="history-item ${item.isDuplicate ? "is-dup" : "is-ok"}">
             <div style="min-width:0; flex:1;">
-              <div class="h-code">${escapeHtml(item.id)} ${badgeHtml}</div>
+              <div class="h-code">${escapeHtml(item.id)} ${statusBadge}${journeyBadges}</div>
               <div class="h-sub">${formatDateTime(item.timestamp)} • ${escapeHtml(item.source)}</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
@@ -1220,15 +1690,29 @@
 
   function exportCSV() {
     if (!logs.length) return alert("No logs to export.");
-    const headers = ["Membership_ID", "Date_Time", "ISO_Timestamp", "Source", "Status", "Cooldown_Cleared"];
-    const rows = logs.map((l) => [
-      `"${l.id.replace(/"/g, '""')}"`,
-      `"${formatDateTime(l.timestamp)}"`,
-      `"${new Date(l.timestamp).toISOString()}"`,
-      `"${l.source}"`,
-      `"${l.isDuplicate ? "DUPLICATE" : "VALID"}"`,
-      `"${l.cooldownCleared ? "YES" : "NO"}"`
-    ]);
+    const headers = [
+      "Membership_ID",
+      "Date_Time",
+      "ISO_Timestamp",
+      "Sample_Checklist",
+      "Photobooth_Checklist",
+      "Source",
+      "Status",
+      "Cooldown_Cleared"
+    ];
+    const rows = logs.map((l) => {
+      const js = getEntryJourneys(l);
+      return [
+        `"${l.id.replace(/"/g, '""')}"`,
+        `"${formatDateTime(l.timestamp)}"`,
+        `"${new Date(l.timestamp).toISOString()}"`,
+        `"${js.includes("Sample") ? "YES" : "NO"}"`,
+        `"${js.includes("Photobooth") ? "YES" : "NO"}"`,
+        `"${l.source}"`,
+        `"${l.isDuplicate ? "DUPLICATE" : "VALID"}"`,
+        `"${l.cooldownCleared ? "YES" : "NO"}"`
+      ];
+    });
     const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     downloadFile(csvContent, `membership_logs_${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
   }
