@@ -650,7 +650,6 @@
       transform: translateX(20px);
     }
 
-    /* Period Summary Cards (Daily / Weekly / Total) */
     .period-summary-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -702,7 +701,6 @@
       line-height: 1.25;
     }
 
-    /* Daily / Weekly / Total Tab Switcher */
     .period-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -729,7 +727,6 @@
       color: #ffffff;
     }
 
-    /* Period Navigator Bar (for Daily date picker / Weekly selector) */
     .period-nav-bar {
       display: none;
       align-items: center;
@@ -761,7 +758,6 @@
       font-weight: 500;
     }
 
-    /* Active View Metrics Bar */
     .stats-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -1025,16 +1021,14 @@
     </div>
   </div>
 
-  <!-- Saved History Card with Daily, Weekly & Total Views -->
   <div class="card">
     <div class="card-title">
       <span>Saved History (Phone Storage)</span>
       <span id="storage-count" style="font-size:0.75rem; color:var(--muted);">0 logs</span>
     </div>
 
-    <!-- Daily / Weekly / Total Overview Cards -->
     <div class="period-summary-grid">
-      <div class="period-card active" id="pcard-daily" onclick="setHistoryViewMode('daily')">
+      <div class="period-card" id="pcard-daily" onclick="setHistoryViewMode('daily')">
         <div class="period-title">Daily</div>
         <div class="period-val" id="pcard-daily-val">0</div>
         <div class="period-sub" id="pcard-daily-sub">Today</div>
@@ -1044,22 +1038,20 @@
         <div class="period-val" id="pcard-weekly-val">0</div>
         <div class="period-sub" id="pcard-weekly-sub">This Week</div>
       </div>
-      <div class="period-card" id="pcard-total" onclick="setHistoryViewMode('total')">
+      <div class="period-card active" id="pcard-total" onclick="setHistoryViewMode('total')">
         <div class="period-title">Total</div>
         <div class="period-val" id="pcard-total-val">0</div>
         <div class="period-sub" id="pcard-total-sub">All Time</div>
       </div>
     </div>
 
-    <!-- Period Mode Tabs -->
     <div class="period-tabs">
-      <button type="button" class="period-tab active" id="ptab-daily" onclick="setHistoryViewMode('daily')">Daily Log</button>
+      <button type="button" class="period-tab" id="ptab-daily" onclick="setHistoryViewMode('daily')">Daily Log</button>
       <button type="button" class="period-tab" id="ptab-weekly" onclick="setHistoryViewMode('weekly')">Weekly Log</button>
-      <button type="button" class="period-tab" id="ptab-total" onclick="setHistoryViewMode('total')">Total Log</button>
+      <button type="button" class="period-tab active" id="ptab-total" onclick="setHistoryViewMode('total')">Total Log</button>
     </div>
 
-    <!-- Daily Navigator -->
-    <div class="period-nav-bar show" id="nav-daily">
+    <div class="period-nav-bar" id="nav-daily">
       <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedDay(-1)" title="Previous Day">◀</button>
       <div style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px;">
         <input type="date" id="daily-date-picker" onchange="onDailyDateChange()" style="max-width:155px; text-align:center;" />
@@ -1068,7 +1060,6 @@
       <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedDay(1)" title="Next Day">▶</button>
     </div>
 
-    <!-- Weekly Navigator -->
     <div class="period-nav-bar" id="nav-weekly">
       <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedWeek(-1)" title="Previous Week">◀</button>
       <div class="period-nav-label">
@@ -1079,30 +1070,29 @@
       <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedWeek(1)" title="Next Week">▶</button>
     </div>
 
-    <!-- Breakdown for Active Period -->
     <div class="stats-bar">
       <div class="stat-pill">
         <div class="stat-val" id="stat-view-valid" style="color:#34d399;">0</div>
-        <div class="stat-lbl" id="stat-view-valid-lbl">Daily Valid</div>
+        <div class="stat-lbl" id="stat-view-valid-lbl">Total Valid</div>
       </div>
       <div class="stat-pill">
         <div class="stat-val" id="stat-view-dups" style="color:#f87171;">0</div>
-        <div class="stat-lbl" id="stat-view-dups-lbl">Daily Dups</div>
+        <div class="stat-lbl" id="stat-view-dups-lbl">Total Dups</div>
       </div>
       <div class="stat-pill">
         <div class="stat-val" id="stat-view-photos" style="color:#60a5fa;">0</div>
-        <div class="stat-lbl" id="stat-view-photos-lbl">Daily Photos</div>
+        <div class="stat-lbl" id="stat-view-photos-lbl">Total Photos</div>
       </div>
     </div>
 
     <input type="text" id="search-input" placeholder="Search Membership ID..." oninput="renderHistory()" />
 
     <div class="btn-row" style="margin-top:10px;">
-      <button type="button" class="btn-secondary btn-sm" id="btn-export-csv" onclick="exportCSV()">Export Daily CSV</button>
+      <button type="button" class="btn-secondary btn-sm" id="btn-export-csv" onclick="exportCSV()">Export Total CSV</button>
       <button type="button" class="btn-secondary btn-sm" onclick="exportJSONBackup()">Backup JSON</button>
     </div>
     <div class="btn-row" style="margin-top:8px;">
-      <button type="button" class="btn-primary btn-sm" id="btn-export-zip" onclick="exportPhotosZIP()">ZIP Photos (0)</button>
+      <button type="button" class="btn-primary btn-sm" id="btn-export-zip" onclick="exportPhotosZIP()">ZIP Total Photos (0)</button>
       <button type="button" class="btn-danger btn-sm" onclick="clearAllHistory()">Clear All</button>
     </div>
 
@@ -1151,8 +1141,7 @@
     autoDownloadSnap: false
   };
 
-  // History View State: "daily" | "weekly" | "total"
-  let historyViewMode = "daily";
+  let historyViewMode = "total";
   let selectedDateStr = getLocalDateKey(Date.now());
   let selectedWeekMondayTs = getMondayStartTs(Date.now());
 
@@ -1170,7 +1159,10 @@
   let sharedTesseractWorker = null;
 
   (function bootApp() {
+    selectedDateStr = getLocalDateKey(Date.now());
+    selectedWeekMondayTs = getMondayStartTs(Date.now());
     loadData();
+    historyViewMode = logs.length > 0 ? "total" : "daily";
     initBarcodeEngines();
     renderSettingsUI();
     const dateInput = document.getElementById("daily-date-picker");
@@ -1181,8 +1173,33 @@
     }
   })();
 
+  function normalizeTimestamp(ts) {
+    if (typeof ts === "number" && Number.isFinite(ts) && ts > 0) return ts;
+    if (typeof ts === "string" && ts.trim()) {
+      const parsed = Date.parse(ts);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return Date.now();
+  }
+
+  function normalizeLogEntry(raw, idx) {
+    if (!raw || typeof raw !== "object") return null;
+    const idStr = String(raw.id || raw.code || raw.memberId || "").trim().toUpperCase();
+    if (!idStr) return null;
+    const ts = normalizeTimestamp(raw.timestamp || raw.ts || raw.time || raw.date);
+    return {
+      uid: raw.uid || ("log_" + ts + "_" + idx),
+      id: idStr,
+      timestamp: ts,
+      source: String(raw.source || "Saved"),
+      isDuplicate: Boolean(raw.isDuplicate),
+      cooldownCleared: Boolean(raw.cooldownCleared),
+      photoDataUrl: raw.photoDataUrl || raw.photo || null
+    };
+  }
+
   function getLocalDateKey(ts) {
-    const d = new Date(ts);
+    const d = new Date(normalizeTimestamp(ts));
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
@@ -1196,9 +1213,9 @@
   }
 
   function getMondayStartTs(ts) {
-    const d = new Date(ts);
+    const d = new Date(normalizeTimestamp(ts));
     d.setHours(0, 0, 0, 0);
-    const day = d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    const day = d.getDay();
     const diff = day === 0 ? -6 : 1 - day;
     d.setDate(d.getDate() + diff);
     return d.getTime();
@@ -1212,14 +1229,14 @@
   }
 
   function formatShortDate(ts) {
-    return new Date(ts).toLocaleDateString("en-GB", {
+    return new Date(normalizeTimestamp(ts)).toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short"
     });
   }
 
   function formatDayBanner(ts) {
-    return new Date(ts).toLocaleDateString("en-GB", {
+    return new Date(normalizeTimestamp(ts)).toLocaleDateString("en-GB", {
       weekday: "short",
       day: "2-digit",
       month: "short",
@@ -1303,7 +1320,12 @@
   function loadData() {
     try {
       const rawLogs = localStorage.getItem(STORAGE_KEY_LOGS);
-      if (rawLogs) logs = JSON.parse(rawLogs);
+      if (rawLogs) {
+        const parsed = JSON.parse(rawLogs);
+        if (Array.isArray(parsed)) {
+          logs = parsed.map(normalizeLogEntry).filter(Boolean);
+        }
+      }
     } catch (e) {
       logs = [];
     }
@@ -1392,7 +1414,7 @@
   }
 
   function getWeekKey(timestamp) {
-    const d = new Date(timestamp);
+    const d = new Date(normalizeTimestamp(timestamp));
     const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     const dayNum = date.getUTCDay() || 7;
     date.setUTCDate(date.getUTCDate() + 4 - dayNum);
@@ -1531,7 +1553,6 @@
     }
   }
 
-  // Computes edge sharpness (Laplacian-like second-difference variance) on a downsampled luminance grid
   function computeFrameSharpnessScore(video) {
     const sw = 320;
     const vh = video.videoHeight || 1;
@@ -1552,7 +1573,6 @@
     let sum = 0;
     let sumSq = 0;
     let count = 0;
-    // Focus weight on the central 70% barcode/ID zone
     const xStart = Math.floor(sw * 0.15);
     const xEnd = Math.ceil(sw * 0.85);
     const yStart = Math.floor(sh * 0.15);
@@ -1617,7 +1637,6 @@
     });
   }
 
-  // Waits briefly for motion/focus to settle, samples 3 frames, and picks the sharpest one
   async function captureCameraSnapshot(memberId, timestampMs) {
     const video = document.getElementById("live-video");
     if (!video || video.readyState < 2 || !video.videoWidth) return null;
@@ -1723,7 +1742,6 @@
       photoDataUrl: photoDataUrl
     };
 
-    // Keep Daily & Weekly selectors aligned when a fresh scan happens today
     selectedDateStr = getLocalDateKey(nowTs);
     selectedWeekMondayTs = getMondayStartTs(nowTs);
     const dateInput = document.getElementById("daily-date-picker");
@@ -2475,7 +2493,7 @@
     }
   }
 
-  function submitManual() {
+  async function submitManual() {
     const input = document.getElementById("manual-id");
     const val = input.value.trim();
     if (!val) return;
@@ -2542,7 +2560,6 @@
     updateBatchCountPreview();
   }
 
-  // Returns logs matching the currently selected period (Daily, Weekly, or Total)
   function getLogsForCurrentPeriod() {
     if (historyViewMode === "daily") {
       return logs.filter(function (item) {
@@ -2562,10 +2579,8 @@
     const listEl = document.getElementById("history-list");
     const query = document.getElementById("search-input").value.trim().toLowerCase();
 
-    // 1. Update top overview cards (Daily / Weekly / Total)
     const todayKey = getLocalDateKey(Date.now());
     const thisWeekMon = getMondayStartTs(Date.now());
-    const thisWeekSun = getWeekEndTs(thisWeekMon);
 
     const dailyOverviewCount = logs.filter(function (l) {
       return getLocalDateKey(l.timestamp) === selectedDateStr;
@@ -2589,7 +2604,6 @@
     document.getElementById("pcard-total-val").textContent = logs.length;
     document.getElementById("pcard-total-sub").textContent = "All Time";
 
-    // 2. Highlight active period card, tab & navigator bar
     ["daily", "weekly", "total"].forEach(function (mode) {
       const cardEl = document.getElementById("pcard-" + mode);
       const tabEl = document.getElementById("ptab-" + mode);
@@ -2607,7 +2621,6 @@
         getWeekKey(selectedWeekMondayTs) + (selectedWeekMondayTs === thisWeekMon ? " (Current Week)" : "");
     }
 
-    // 3. Filter logs for active period + search query
     const periodLogs = getLogsForCurrentPeriod();
     const filtered = periodLogs.filter(function (item) {
       if (!query) return true;
@@ -2656,7 +2669,6 @@
       return;
     }
 
-    // Group by calendar day header when viewing Weekly or Total logs
     let lastRenderedDayKey = null;
     const dayCounts = {};
     if (historyViewMode !== "daily") {
@@ -2825,7 +2837,7 @@
   }
 
   function formatDateTime(ts) {
-    const d = new Date(ts);
+    const d = new Date(normalizeTimestamp(ts));
     return d.toLocaleString("en-GB", {
       day: "2-digit",
       month: "short",
