@@ -1,0 +1,4527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Membership ID Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    if (typeof Html5Qrcode === "undefined") {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"><\/script>');
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-elevated: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.16);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 16px 44px;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .badge-permanent {
+      font-size: 0.72rem;
+      background: var(--card-elevated);
+      color: #34d399;
+      border: 1px solid #10b98144;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #reader-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #020617;
+      min-height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #live-video {
+      width: 100%;
+      max-height: 360px;
+      display: none;
+      object-fit: cover;
+      border-radius: 10px;
+    }
+
+    #live-video.mirror {
+      transform: scaleX(-1);
+    }
+
+    .scan-reticle {
+      position: absolute;
+      width: 78%;
+      height: 130px;
+      border: 2px solid rgba(52, 211, 153, 0.85);
+      border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.42);
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+    }
+
+    .scan-reticle-line {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      top: 50%;
+      height: 2px;
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+      animation: scanSweep 2s ease-in-out infinite;
+    }
+
+    @keyframes scanSweep {
+      0%, 100% { transform: translateY(-42px); }
+      50% { transform: translateY(42px); }
+    }
+
+    .shutter-flash {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 0.25s ease-out;
+    }
+
+    .shutter-flash.active {
+      opacity: 0.85;
+      transition: none;
+    }
+
+    .placeholder-cam {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+      padding: 28px 20px;
+      line-height: 1.45;
+    }
+
+    .engine-pill {
+      font-size: 0.7rem;
+      color: #60a5fa;
+      margin-top: 6px;
+      display: block;
+    }
+
+    .cam-options-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.8rem;
+    }
+
+    .cam-options-bar label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .cam-options-bar input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    button, .file-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s, transform 0.05s;
+      text-align: center;
+    }
+
+    button:active, .file-btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--card-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      color: #fca5a5;
+      border: 1px solid #ef444455;
+    }
+
+    .btn-success {
+      background: var(--success-bg);
+      color: #6ee7b7;
+      border: 1px solid #10b98155;
+    }
+
+    .btn-next-guest {
+      background: #10b981;
+      color: #022c22;
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 13px 16px;
+      width: 100%;
+      border-radius: 12px;
+      margin-top: 6px;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
+
+    .manual-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .batch-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .batch-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .batch-preview-badge {
+      font-weight: 700;
+      color: #60a5fa;
+    }
+
+    textarea {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      width: 100%;
+      min-height: 84px;
+      resize: vertical;
+      outline: none;
+      line-height: 1.45;
+    }
+
+    textarea:focus {
+      border-color: var(--primary);
+    }
+
+    input[type="text"], input[type="number"], input[type="date"], select {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      width: 100%;
+      outline: none;
+    }
+
+    input[type="date"] {
+      color-scheme: dark;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .status-box {
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .status-box.ok {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid var(--success);
+    }
+
+    .status-box.dup {
+      display: block;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger);
+    }
+
+    .status-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .status-tag {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ok .status-tag { color: #34d399; }
+    .dup .status-tag { color: #f87171; }
+
+    .status-code {
+      font-size: 1.25rem;
+      font-weight: 800;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+
+    .status-meta {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .status-photo-preview {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-photo-preview img {
+      width: 68px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .status-actions {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.86);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 9999;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .modal-card {
+      background: var(--card);
+      border: 2px solid var(--success);
+      border-radius: 18px;
+      padding: 20px 18px;
+      width: 100%;
+      max-width: 390px;
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-card.dup-mode {
+      border-color: var(--danger);
+    }
+
+    .modal-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      margin: 0 auto 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: 900;
+      background: var(--success-bg);
+      color: #34d399;
+      border: 1px solid var(--success);
+    }
+
+    .modal-card.dup-mode .modal-icon {
+      background: var(--danger-bg);
+      color: #f87171;
+      border-color: var(--danger);
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: #34d399;
+    }
+
+    .modal-card.dup-mode .modal-title {
+      color: #f87171;
+    }
+
+    .modal-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.3rem;
+      font-weight: 800;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      border-radius: 10px;
+      margin: 8px 0;
+      word-break: break-all;
+      color: #fff;
+    }
+
+    .modal-photo-box {
+      display: none;
+      margin: 10px auto;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+    }
+
+    .modal-photo-stage {
+      position: relative;
+      width: 100%;
+      height: 290px;
+      max-height: 44vh;
+      overflow: hidden;
+      border-radius: 8px;
+      background: #020617;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .modal-photo-stage img {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      object-fit: contain;
+      border-radius: 8px;
+      display: block;
+      transform-origin: center center;
+      transition: transform 0.14s ease-out;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .modal-photo-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .wa-sync-textarea {
+      width: 100%;
+      min-height: 165px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+      margin: 8px 0;
+    }
+
+    .modal-photo-caption {
+      font-size: 0.72rem;
+      color: #34d399;
+      margin-top: 6px;
+      font-weight: 600;
+    }
+
+    .modal-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+
+    .lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 10000;
+    }
+
+    .lightbox-overlay.show {
+      display: flex;
+    }
+
+    .lightbox-overlay img {
+      max-width: 100%;
+      max-height: 75vh;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+    }
+
+    .lightbox-caption {
+      color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin: 12px 0;
+      text-align: center;
+    }
+
+    .ocr-progress {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--warning-bg);
+      border: 1px solid var(--warning);
+      border-radius: 10px;
+      font-size: 0.82rem;
+      color: #fcd34d;
+      text-align: center;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .bulk-summary {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .setting-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .setting-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.2s;
+      border-radius: 34px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Period Summary Cards (Daily / Weekly / Total) */
+    .period-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .period-card {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 6px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s, transform 0.05s;
+    }
+
+    .period-card:active {
+      transform: scale(0.98);
+    }
+
+    .period-card.active {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.14);
+    }
+
+    .period-title {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .period-card.active .period-title {
+      color: #93c5fd;
+    }
+
+    .period-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text);
+      margin: 2px 0;
+    }
+
+    .period-sub {
+      font-size: 0.66rem;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+
+    /* Daily / Weekly / Total Tab Switcher */
+    .period-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #0f172a;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .period-tab {
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border-radius: 7px;
+      border: none;
+    }
+
+    .period-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    /* Period Navigator Bar (for Daily date picker / Weekly selector) */
+    .period-nav-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 8px;
+      margin-bottom: 10px;
+    }
+
+    .period-nav-bar.show {
+      display: flex;
+    }
+
+    .period-nav-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #f8fafc;
+      text-align: center;
+      flex: 1;
+    }
+
+    .period-nav-sub {
+      font-size: 0.68rem;
+      color: var(--muted);
+      display: block;
+      font-weight: 500;
+    }
+
+    /* Active View Metrics Bar */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .stat-pill {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 6px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .stat-lbl {
+      font-size: 0.66rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .stat-pill.clickable {
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s, transform 0.05s;
+    }
+
+    .stat-pill.clickable:active {
+      transform: scale(0.98);
+    }
+
+    .stat-pill.active-filter {
+      border-color: #60a5fa;
+      background: rgba(59, 130, 246, 0.16);
+    }
+
+    .danger-armed {
+      background: #dc2626 !important;
+      color: #ffffff !important;
+      border-color: #f87171 !important;
+    }
+
+    .history-list {
+      max-height: 400px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .history-day-divider {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      border-radius: 8px;
+      padding: 5px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .history-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .history-item.is-dup {
+      border-left: 3px solid var(--danger);
+    }
+
+    .history-item.is-ok {
+      border-left: 3px solid var(--success);
+    }
+
+    .h-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .h-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.92rem;
+      word-break: break-all;
+    }
+
+    .h-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .h-badge {
+      font-size: 0.67rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      margin-left: 5px;
+      display: inline-block;
+    }
+
+    .h-badge.dup {
+      background: var(--danger-bg);
+      color: #f87171;
+    }
+
+    .h-badge.ok {
+      background: var(--success-bg);
+      color: #34d399;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 20px 0;
+    }
+
+    /* Dropdown Menu for Extra History Tools */
+    .tools-dropdown-wrap {
+      position: relative;
+      margin-top: 10px;
+    }
+
+    .tools-dropdown-toggle {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .tools-dropdown-menu {
+      display: none;
+      margin-top: 6px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      animation: fadeIn 0.14s ease;
+    }
+
+    .tools-dropdown-menu.open {
+      display: flex;
+    }
+
+    .dropdown-item-btn {
+      width: 100%;
+      justify-content: flex-start;
+      text-align: left;
+      padding: 9px 11px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .dropdown-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 2px 0;
+    }
+
+    /* Member Activity Journey Modal */
+    .member-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .member-stat-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      text-align: left;
+    }
+
+    .member-stat-lbl {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .member-stat-val {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 3px;
+      line-height: 1.3;
+    }
+
+    .journey-timeline {
+      max-height: 240px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      text-align: left;
+    }
+
+    .journey-step {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .journey-step.is-dup {
+      border-left-color: var(--danger);
+    }
+
+    .journey-step.is-ok {
+      border-left-color: var(--success);
+    }
+
+    .offscreen-file-input {
+      position: fixed;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+
+    #file-scanner-hidden {
+      position: fixed;
+      left: -9999px;
+      width: 300px;
+      height: 300px;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Membership ID Log</h1>
+    <span class="badge-permanent">Local Storage Saved</span>
+  </header>
+
+  <div id="status-box" class="status-box">
+    <div class="status-header">
+      <span class="status-tag" id="status-tag">RECORDED</span>
+      <span style="font-size:0.75rem; color:var(--muted);" id="status-time"></span>
+    </div>
+    <div class="status-code" id="status-code">---</div>
+    <div class="status-meta" id="status-meta"></div>
+    <div class="status-photo-preview" id="status-photo-preview"></div>
+    <div class="status-actions" id="status-actions"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Live Scanner &amp; Auto-Photo Camera</span>
+      <span id="cam-status" style="font-size:0.72rem; color:var(--muted);">Camera Idle</span>
+    </div>
+
+    <div id="reader-wrap">
+      <div class="shutter-flash" id="shutter-flash"></div>
+      <video id="live-video" playsinline webkit-playsinline muted autoplay></video>
+      <div class="scan-reticle" id="scan-reticle">
+        <div class="scan-reticle-line"></div>
+      </div>
+      <div class="placeholder-cam" id="cam-placeholder">
+        Tap <b>Start Scanner &amp; Camera</b>. When a barcode is scanned, it automatically takes &amp; saves a photo.
+        <span class="engine-pill" id="engine-status">Scanner ready</span>
+      </div>
+    </div>
+    <div id="file-scanner-hidden"></div>
+
+    <div class="cam-options-bar">
+      <label for="auto-snap-enabled">
+        <input type="checkbox" id="auto-snap-enabled" checked onchange="saveSettings()" />
+        <span>Auto-take photo on scan</span>
+      </label>
+      <label for="auto-download-snap">
+        <input type="checkbox" id="auto-download-snap" onchange="saveSettings()" />
+        <span>Save to Downloads</span>
+      </label>
+    </div>
+
+    <div class="ocr-progress" id="ocr-progress">
+      Processing gallery images...
+    </div>
+
+    <div class="bulk-summary" id="bulk-summary"></div>
+
+    <div class="btn-row">
+      <button type="button" class="btn-primary" id="btn-toggle-cam" onclick="toggleCamera()">Start Scanner &amp; Camera</button>
+      <button type="button" class="btn-secondary" id="btn-import-gallery" onclick="triggerGalleryPicker()">Import Gallery</button>
+      <input type="file" id="gallery-input" class="offscreen-file-input" accept="image/*" multiple onchange="handleBulkGalleryUpload(event)" />
+    </div>
+
+    <div id="camera-extra-controls" style="display:none; margin-top:8px;">
+      <div class="btn-row" style="margin-top:0;">
+        <button type="button" class="btn-secondary btn-sm" onclick="switchCameraLens()">Flip Camera</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-toggle-torch" onclick="toggleTorch()">Torch: OFF</button>
+      </div>
+      <div class="btn-row" style="margin-top:6px; grid-template-columns:1fr 1fr;">
+        <button type="button" class="btn-secondary btn-sm" onclick="manualSnapTest()">Snap Sharpest Photo Now</button>
+        <button type="button" class="btn-primary btn-sm" id="btn-snap-inverted-ocr" onclick="snapInvertedOcrAndScan()">🔄 Snap &amp; OCR Inverted</button>
+      </div>
+    </div>
+
+    <div class="manual-row">
+      <input type="text" id="manual-id" placeholder="Single ID (e.g. ID0993000125912)..." onkeydown="if(event.key==='Enter') submitManual()" />
+      <button type="button" class="btn-secondary" onclick="submitManual()" style="width:auto; white-space:nowrap;">Log ID</button>
+    </div>
+
+    <div class="batch-box">
+      <div class="batch-header">
+        <span>Batch Logger (Paste many IDs at once)</span>
+        <span class="batch-preview-badge" id="batch-count-badge">0 IDs detected</span>
+      </div>
+      <textarea
+        id="batch-ids-input"
+        placeholder="Paste multiple IDs separated by new line, comma, or space:&#10;ID0993000125912&#10;ID0993000125630, ID0993000125911"
+        oninput="updateBatchCountPreview()"
+      ></textarea>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn-primary" onclick="submitBatchIds()">Log All Batch IDs</button>
+        <button type="button" class="btn-secondary" onclick="clearBatchBox()">Clear Box</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Cooldown &amp; Duplicate Rules</span>
+      <span id="cooldown-summary" style="color:#60a5fa; font-size:0.75rem;">Active</span>
+    </div>
+
+    <div class="toggle-row" style="margin-top:0; padding-top:0; border-top:none; margin-bottom:10px;">
+      <div>
+        <div style="font-size:0.88rem; font-weight:600;">Enable Duplicate Cooldown</div>
+        <div style="font-size:0.75rem; color:var(--muted);">Flag if same ID scans within window</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="cooldown-enabled" checked onchange="saveSettings()" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-grid" id="cooldown-inputs">
+      <div>
+        <label class="setting-label" for="cooldown-preset">Preset Rule</label>
+        <select id="cooldown-preset" onchange="applyPreset()">
+          <option value="weekly">Same Calendar Week (Mon–Sun)</option>
+          <option value="hours">Custom Hours</option>
+          <option value="days">Custom Days</option>
+          <option value="minutes">Custom Minutes</option>
+          <option value="forever">Permanent (1x Only, No Repeat)</option>
+        </select>
+      </div>
+      <div id="custom-duration-wrap" style="display:none;">
+        <label class="setting-label" for="cooldown-value" id="cooldown-value-label">Duration</label>
+        <input type="number" id="cooldown-value" min="1" value="24" onchange="saveSettings()" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>GitHub Gist JSON Cloud Sync</span>
+      <span id="gist-sync-status" style="font-size:0.75rem; color:#94a3b8;">Not Configured</span>
+    </div>
+
+    <div style="font-size:0.76rem; color:var(--muted); margin-bottom:10px; line-height:1.4;">
+      Syncs text logs (IDs, timestamps, source, status — no photos) to a <code>membership_logs.json</code> file in your GitHub Gist. Credentials stay only in this browser's <code>localStorage</code>.
+    </div>
+
+    <div style="margin-bottom:8px;">
+      <label class="setting-label" for="gist-id-input">Gist ID (optional — leave blank &amp; tap Create Gist to auto-create)</label>
+      <input type="text" id="gist-id-input" placeholder="e.g. a1b2c3d4e5f67890abcdef1234567890" oninput="saveGistConfig()" onchange="saveGistConfig()" />
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label class="setting-label" for="gist-token-input">GitHub Personal Access Token (Gist scope)</label>
+      <div style="display:flex; gap:6px;">
+        <input type="password" id="gist-token-input" placeholder="ghp_... or github_pat_..." oninput="saveGistConfig()" onchange="saveGistConfig()" style="flex:1;" />
+        <button type="button" class="btn-secondary btn-sm" id="btn-toggle-token-vis" onclick="toggleGistTokenVisibility()" style="width:auto; white-space:nowrap;">Show</button>
+      </div>
+    </div>
+
+    <div class="toggle-row" style="margin-top:0; margin-bottom:10px; padding-top:8px;">
+      <div>
+        <div style="font-size:0.84rem; font-weight:600;">Auto-Sync After Scan (When Online)</div>
+        <div style="font-size:0.72rem; color:var(--muted);">Automatically pushes &amp; merges with Gist after logging a scan</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="gist-auto-sync-enabled" onchange="saveGistConfig()" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="btn-row" style="margin-top:0;">
+      <button type="button" class="btn-primary btn-sm" id="btn-gist-sync-now" onclick="syncWithGitHubGist()">🔄 Sync Now</button>
+      <button type="button" class="btn-secondary btn-sm" id="btn-gist-create" onclick="createNewGitHubGist()">＋ Create Gist</button>
+    </div>
+
+    <div id="gist-sync-feedback" style="font-size:0.76rem; color:#94a3b8; margin-top:8px; min-height:18px; line-height:1.35;"></div>
+  </div>
+
+  <!-- Saved History Card with Daily, Weekly & Total Views -->
+  <div class="card">
+    <div class="card-title">
+      <span>Saved History (Phone Storage)</span>
+      <span id="storage-count" style="font-size:0.75rem; color:var(--muted);">0 logs</span>
+    </div>
+
+    <!-- Daily / Weekly / Total Overview Cards -->
+    <div class="period-summary-grid">
+      <div class="period-card active" id="pcard-daily" onclick="setHistoryViewMode('daily')">
+        <div class="period-title">Daily</div>
+        <div class="period-val" id="pcard-daily-val">0</div>
+        <div class="period-sub" id="pcard-daily-sub">Today</div>
+      </div>
+      <div class="period-card" id="pcard-weekly" onclick="setHistoryViewMode('weekly')">
+        <div class="period-title">Weekly</div>
+        <div class="period-val" id="pcard-weekly-val">0</div>
+        <div class="period-sub" id="pcard-weekly-sub">This Week</div>
+      </div>
+      <div class="period-card" id="pcard-total" onclick="setHistoryViewMode('total')">
+        <div class="period-title">Total</div>
+        <div class="period-val" id="pcard-total-val">0</div>
+        <div class="period-sub" id="pcard-total-sub">All Time</div>
+      </div>
+    </div>
+
+    <!-- Period Mode Tabs -->
+    <div class="period-tabs">
+      <button type="button" class="period-tab active" id="ptab-daily" onclick="setHistoryViewMode('daily')">Daily Log</button>
+      <button type="button" class="period-tab" id="ptab-weekly" onclick="setHistoryViewMode('weekly')">Weekly Log</button>
+      <button type="button" class="period-tab" id="ptab-total" onclick="setHistoryViewMode('total')">Total Log</button>
+    </div>
+
+    <!-- Daily Navigator -->
+    <div class="period-nav-bar show" id="nav-daily">
+      <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedDay(-1)" title="Previous Day">◀</button>
+      <div style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px;">
+        <input type="date" id="daily-date-picker" onchange="onDailyDateChange()" style="max-width:155px; text-align:center;" />
+        <button type="button" class="btn-secondary btn-sm" onclick="jumpToToday()">Today</button>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedDay(1)" title="Next Day">▶</button>
+    </div>
+
+    <!-- Weekly Navigator -->
+    <div class="period-nav-bar" id="nav-weekly">
+      <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedWeek(-1)" title="Previous Week">◀</button>
+      <div class="period-nav-label">
+        <span id="weekly-range-title">This Week</span>
+        <span class="period-nav-sub" id="weekly-range-sub">Mon – Sun</span>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" onclick="jumpToCurrentWeek()" style="margin-right:2px;">Now</button>
+      <button type="button" class="btn-secondary btn-sm" onclick="shiftSelectedWeek(1)" title="Next Week">▶</button>
+    </div>
+
+    <!-- Breakdown for Active Period -->
+    <div class="stats-bar">
+      <div class="stat-pill clickable" id="stat-pill-valid" onclick="toggleHistoryFilter('valid')" title="Tap to filter valid entries">
+        <div class="stat-val" id="stat-view-valid" style="color:#34d399;">0</div>
+        <div class="stat-lbl" id="stat-view-valid-lbl">Daily Valid</div>
+      </div>
+      <div class="stat-pill clickable" id="stat-pill-dups" onclick="toggleHistoryFilter('dup')" title="Tap to filter duplicate entries">
+        <div class="stat-val" id="stat-view-dups" style="color:#f87171;">0</div>
+        <div class="stat-lbl" id="stat-view-dups-lbl">Daily Dups</div>
+      </div>
+      <div class="stat-pill clickable" id="stat-pill-photos" onclick="toggleHistoryFilter('photo')" title="Tap to filter entries with photos (tap again to clear)">
+        <div class="stat-val" id="stat-view-photos" style="color:#60a5fa;">0</div>
+        <div class="stat-lbl" id="stat-view-photos-lbl">Daily Photos</div>
+      </div>
+    </div>
+
+    <input type="text" id="search-input" placeholder="Search Membership ID..." oninput="renderHistory()" />
+
+    <div class="tools-dropdown-wrap" id="history-tools-dropdown-wrap">
+      <button type="button" class="tools-dropdown-toggle" id="btn-history-tools-toggle" onclick="toggleHistoryToolsDropdown(event)">
+        <span>⚙️ Export, Sync &amp; Cleanup Menu</span>
+        <span id="history-tools-chevron">▼</span>
+      </button>
+      <div class="tools-dropdown-menu" id="history-tools-menu" onclick="event.stopPropagation()">
+        <button type="button" class="btn-secondary dropdown-item-btn" id="btn-export-csv" onclick="closeHistoryToolsDropdown(); exportCSV()">📄 Export Daily CSV</button>
+        <button type="button" class="btn-primary dropdown-item-btn" id="btn-export-zip" onclick="closeHistoryToolsDropdown(); exportPhotosZIP()">🗜️ ZIP Daily Photos (0)</button>
+        <button type="button" class="btn-secondary dropdown-item-btn" onclick="closeHistoryToolsDropdown(); exportJSONBackup()">💾 Backup Full JSON</button>
+        <div class="dropdown-divider"></div>
+        <button type="button" class="btn-secondary dropdown-item-btn" onclick="closeHistoryToolsDropdown(); openWaSyncModal('export')">📤 WA Text Export (ID + Time)</button>
+        <button type="button" class="btn-secondary dropdown-item-btn" onclick="closeHistoryToolsDropdown(); openWaSyncModal('import')">📥 WA Text Import (ID + Time)</button>
+        <div class="dropdown-divider"></div>
+        <button type="button" class="btn-danger dropdown-item-btn" id="btn-clear-scoped" onclick="handleScopedClearClick()">🔒 Clear Selected View (0)</button>
+        <button type="button" class="btn-danger dropdown-item-btn" id="btn-delete-all-pic" onclick="handleDeleteAllPicClick()">🔒 Tap Twice to Delete All Pic</button>
+      </div>
+    </div>
+
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+  <div class="modal-overlay" id="scan-modal">
+    <div class="modal-card" id="modal-card" style="max-width:440px;">
+      <div class="modal-icon" id="modal-icon">✓</div>
+      <div class="modal-title" id="modal-title">Guest Logged!</div>
+      <div class="modal-id" id="modal-id">ID0993000125912</div>
+
+      <div class="modal-photo-box" id="modal-photo-box">
+        <div class="modal-photo-stage" id="modal-photo-stage">
+          <img id="modal-photo-img" src="" alt="Captured scan photo" />
+        </div>
+        <div class="modal-photo-toolbar">
+          <span class="modal-photo-caption" id="modal-photo-caption" style="margin-top:0;">Photo captured automatically</span>
+          <div style="display:flex; gap:5px; align-items:center;">
+            <button type="button" class="btn-secondary btn-sm" id="btn-zoom-toggle" onclick="cycleModalPhotoZoom()" style="padding:4px 8px; font-size:0.72rem;">🔍 1x</button>
+            <button type="button" class="btn-secondary btn-sm" id="btn-zoom-reset" onclick="resetModalPhotoZoom()" style="padding:4px 8px; font-size:0.72rem;">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-sub" id="modal-sub">Preview captured photo. Retake if blurry, or tap Next Guest.</div>
+      <div id="modal-extra-actions" style="display:flex; gap:8px; justify-content:center; margin-bottom:10px; flex-wrap:wrap;"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+        <button type="button" class="btn-secondary" id="btn-modal-retake" onclick="handleRetakePhoto()" style="padding:11px 10px; font-weight:700;">↺ Retake</button>
+        <button type="button" class="btn-danger" id="btn-modal-cancel" onclick="cancelWrongScan()" style="padding:11px 10px; font-weight:700;">✕ Cancel Scan</button>
+      </div>
+      <button type="button" class="btn-next-guest" id="btn-modal-next-guest" onclick="handleNextGuest()" style="margin-top:8px; padding:12px 12px; font-size:0.95rem;">Next Guest →</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="wa-sync-modal">
+    <div class="modal-card" style="max-width:440px; border-color:var(--primary); text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="font-size:1rem; font-weight:800; color:#93c5fd;" id="wa-sync-title">WA Text Sync (ID + Time)</div>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeWaSyncModal()">✕</button>
+      </div>
+      <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px; line-height:1.35;" id="wa-sync-desc">
+        Text-only log (no photos) so you can send via WhatsApp and sync between two devices.
+      </div>
+      <div style="display:flex; gap:6px; margin-bottom:8px;">
+        <button type="button" class="btn-primary btn-sm" id="btn-wa-mode-export" onclick="switchWaSyncMode('export')" style="flex:1;">Export Text</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-wa-mode-import" onclick="switchWaSyncMode('import')" style="flex:1;">Import Text</button>
+      </div>
+      <textarea id="wa-sync-textarea" class="wa-sync-textarea" placeholder="Paste ID &amp; time lines from WhatsApp here to import..."></textarea>
+      <div id="wa-sync-feedback" style="font-size:0.76rem; color:#34d399; min-height:18px; margin-bottom:6px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;" id="wa-sync-actions"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="member-journey-modal" onclick="closeMemberJourneyModal()">
+    <div class="modal-card" style="max-width:440px; border-color:var(--primary); text-align:left;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div>
+          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:#60a5fa; font-weight:800;">Member Activity Journey</div>
+          <div style="font-size:1.15rem; font-weight:800; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; color:#fff;" id="mj-member-id">ID000000</div>
+        </div>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeMemberJourneyModal()">✕</button>
+      </div>
+
+      <div class="member-stats-grid">
+        <div class="member-stat-box">
+          <div class="member-stat-lbl">Total Times Scanned</div>
+          <div class="member-stat-val" id="mj-total-scans" style="color:#34d399;">0 times</div>
+        </div>
+        <div class="member-stat-box">
+          <div class="member-stat-lbl">Last Scanned</div>
+          <div class="member-stat-val" id="mj-last-scan" style="font-size:0.8rem;">—</div>
+        </div>
+        <div class="member-stat-box">
+          <div class="member-stat-lbl">First Joined / Seen</div>
+          <div class="member-stat-val" id="mj-first-scan" style="font-size:0.8rem; color:#93c5fd;">—</div>
+        </div>
+        <div class="member-stat-box">
+          <div class="member-stat-lbl">Valid vs Duplicate</div>
+          <div class="member-stat-val" id="mj-valid-dup" style="font-size:0.82rem;">0 Valid • 0 Dup</div>
+        </div>
+      </div>
+
+      <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-top:8px;">
+        Joined Activity Timeline (Newest First)
+      </div>
+      <div class="journey-timeline" id="mj-timeline-list"></div>
+
+      <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+        <button type="button" class="btn-primary btn-sm" onclick="closeMemberJourneyModal()" style="width:100%;">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="lightbox-overlay" id="photo-lightbox" onclick="closePhotoLightbox()">
+    <img id="lightbox-img" src="" alt="Full scan snapshot" onclick="event.stopPropagation()" />
+    <div class="lightbox-caption" id="lightbox-caption"></div>
+    <div style="display:flex; gap:10px;" onclick="event.stopPropagation()">
+      <button type="button" class="btn-primary btn-sm" id="lightbox-download-btn">Download Photo</button>
+      <button type="button" class="btn-secondary btn-sm" onclick="closePhotoLightbox()">Close</button>
+    </div>
+  </div>
+
+<script>
+  const STORAGE_KEY_LOGS = "membership_scanner_logs_v1";
+  const STORAGE_KEY_SETTINGS = "membership_scanner_settings_v1";
+  const STORAGE_KEY_GIST = "membership_scanner_gist_v1";
+  const STORAGE_KEY_TOMBSTONES = "membership_scanner_deleted_tombstones_v1";
+  const GIST_FILE_NAME = "membership_logs.json";
+
+  var gistConfig = { gistId: "", token: "", lastSyncedAt: 0, autoSyncAfterScan: false };
+  var deletedTombstones = {}; // key -> deletedAtTs
+  var gistSyncInFlight = false;
+  var gistPendingResync = false;
+  var gistAutoSyncDebounceTimer = null;
+
+  let logs = [];
+  let settings = {
+    enabled: true,
+    preset: "weekly",
+    value: 24,
+    autoSnapPhoto: true,
+    autoDownloadSnap: false
+  };
+
+  let activeHistoryFilter = "all"; // "all" | "photo" | "valid" | "dup"
+  let deleteAllPicArmed = false;
+  let deleteAllPicArmTimer = null;
+  let scopedClearArmed = false;
+  let scopedClearArmTimer = null;
+
+  // History View State: "daily" | "weekly" | "total"
+  let historyViewMode = "daily";
+  let selectedDateStr = getLocalDateKey(Date.now());
+  let selectedWeekMondayTs = getMondayStartTs(Date.now());
+
+  let mediaStream = null;
+  let isCameraRunning = false;
+  let currentFacingMode = "environment";
+  let torchEnabled = false;
+  let isCapturingSharpPhoto = false;
+  let scanPausedForModal = false;
+  let resumeCameraOnNextGuest = false;
+  let activeModalEntryUid = null;
+  let scanLoopTimer = null;
+  let nativeDetector = null;
+  let lastScannedBuffer = { code: null, time: 0 };
+  let sharedTesseractWorker = null;
+
+  (function bootApp() {
+    loadData();
+    initBarcodeEngines();
+    renderSettingsUI();
+    const dateInput = document.getElementById("daily-date-picker");
+    if (dateInput) dateInput.value = selectedDateStr;
+    loadGistConfigUI();
+    renderHistory();
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(function () {});
+    }
+  })();
+
+  function getLocalDateKey(ts) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function parseLocalDateKey(dateStr) {
+    const parts = String(dateStr || "").split("-");
+    if (parts.length !== 3) return new Date();
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0, 0);
+  }
+
+  function getMondayStartTs(ts) {
+    const d = new Date(ts);
+    d.setHours(0, 0, 0, 0);
+    const day = d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d.getTime();
+  }
+
+  function getWeekEndTs(mondayTs) {
+    const d = new Date(mondayTs);
+    d.setDate(d.getDate() + 6);
+    d.setHours(23, 59, 59, 999);
+    return d.getTime();
+  }
+
+  function formatShortDate(ts) {
+    return new Date(ts).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short"
+    });
+  }
+
+  function formatDayBanner(ts) {
+    return new Date(ts).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    });
+  }
+
+  function setHistoryViewMode(mode) {
+    historyViewMode = mode;
+    renderHistory();
+  }
+
+  function onDailyDateChange() {
+    const val = document.getElementById("daily-date-picker").value;
+    if (val) {
+      selectedDateStr = val;
+      renderHistory();
+    }
+  }
+
+  function shiftSelectedDay(deltaDays) {
+    const d = parseLocalDateKey(selectedDateStr);
+    d.setDate(d.getDate() + deltaDays);
+    selectedDateStr = getLocalDateKey(d.getTime());
+    document.getElementById("daily-date-picker").value = selectedDateStr;
+    renderHistory();
+  }
+
+  function jumpToToday() {
+    selectedDateStr = getLocalDateKey(Date.now());
+    document.getElementById("daily-date-picker").value = selectedDateStr;
+    renderHistory();
+  }
+
+  function shiftSelectedWeek(deltaWeeks) {
+    const d = new Date(selectedWeekMondayTs);
+    d.setDate(d.getDate() + deltaWeeks * 7);
+    selectedWeekMondayTs = getMondayStartTs(d.getTime());
+    renderHistory();
+  }
+
+  function jumpToCurrentWeek() {
+    selectedWeekMondayTs = getMondayStartTs(Date.now());
+    renderHistory();
+  }
+
+  function initBarcodeEngines() {
+    const engineEl = document.getElementById("engine-status");
+    const hasNative = typeof window.BarcodeDetector !== "undefined";
+    const hasHtml5Qr = typeof window.Html5Qrcode !== "undefined";
+
+    if (hasNative) {
+      try {
+        nativeDetector = new window.BarcodeDetector({
+          formats: [
+            "code_128", "code_39", "code_93", "ean_13", "ean_8",
+            "upc_a", "upc_e", "itf", "codabar", "qr_code",
+            "data_matrix", "pdf417"
+          ]
+        });
+      } catch (e) {
+        try {
+          nativeDetector = new window.BarcodeDetector();
+        } catch (err) {
+          nativeDetector = null;
+        }
+      }
+    }
+
+    if (engineEl) {
+      if (nativeDetector) {
+        engineEl.textContent = "Engine: Hardware BarcodeDetector + OCR Ready";
+      } else if (hasHtml5Qr) {
+        engineEl.textContent = "Engine: Html5Qrcode + OCR Ready";
+      } else {
+        engineEl.textContent = "Engine: Camera + OCR Ready";
+      }
+    }
+  }
+
+  function loadData() {
+    try {
+      const rawLogs = localStorage.getItem(STORAGE_KEY_LOGS);
+      if (rawLogs) logs = JSON.parse(rawLogs);
+    } catch (e) {
+      logs = [];
+    }
+
+    try {
+      const rawSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+      if (rawSettings) settings = Object.assign({}, settings, JSON.parse(rawSettings));
+    } catch (e) {}
+
+    try {
+      const rawTombstones = localStorage.getItem(STORAGE_KEY_TOMBSTONES);
+      if (rawTombstones) {
+        const parsedT = JSON.parse(rawTombstones);
+        if (parsedT && typeof parsedT === "object") {
+          deletedTombstones = parsedT;
+        }
+      }
+    } catch (e) {
+      deletedTombstones = {};
+    }
+  }
+
+  function buildEntrySyncKey(item) {
+    if (!item) return "";
+    if (item.uid) return "UID:" + String(item.uid);
+    return "IDTS:" + String(item.id || "").toUpperCase() + "|" + Math.floor(Number(item.timestamp || 0) / 1000);
+  }
+
+  function buildEntryLegacyKey(item) {
+    if (!item) return "";
+    return "IDTS:" + String(item.id || "").toUpperCase() + "|" + Math.floor(Number(item.timestamp || 0) / 1000);
+  }
+
+  function persistTombstones() {
+    // Prune entries older than 120 days to keep localStorage & Gist payload lean
+    const cutoff = Date.now() - 120 * 24 * 60 * 60 * 1000;
+    const pruned = {};
+    Object.keys(deletedTombstones || {}).forEach(function (k) {
+      const ts = Number(deletedTombstones[k] || 0);
+      if (ts >= cutoff) pruned[k] = ts;
+    });
+    deletedTombstones = pruned;
+    try {
+      localStorage.setItem(STORAGE_KEY_TOMBSTONES, JSON.stringify(deletedTombstones));
+    } catch (e) {}
+  }
+
+  function recordDeletedEntries(items) {
+    const now = Date.now();
+    (items || []).forEach(function (item) {
+      if (!item) return;
+      if (item.uid) {
+        deletedTombstones["UID:" + String(item.uid)] = now;
+      }
+      const legacy = buildEntryLegacyKey(item);
+      if (legacy) {
+        deletedTombstones[legacy] = now;
+      }
+    });
+    persistTombstones();
+  }
+
+  function isEntryTombstoned(item) {
+    if (!item || !deletedTombstones) return false;
+    const uidKey = item.uid ? "UID:" + String(item.uid) : "";
+    const legacyKey = buildEntryLegacyKey(item);
+    return Boolean((uidKey && deletedTombstones[uidKey]) || (legacyKey && deletedTombstones[legacyKey]));
+  }
+
+  function persistLogs() {
+    try {
+      localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+    } catch (e) {
+      let trimmed = false;
+      for (let i = logs.length - 1; i >= 0; i--) {
+        if (logs[i].photoDataUrl) {
+          delete logs[i].photoDataUrl;
+          trimmed = true;
+          try {
+            localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+            break;
+          } catch (innerErr) {}
+        }
+      }
+      if (!trimmed) {
+        alert("Phone browser storage is full. Export CSV/JSON and clear old history.");
+      }
+    }
+    renderHistory();
+  }
+
+  function saveSettings() {
+    settings.enabled = document.getElementById("cooldown-enabled").checked;
+    settings.preset = document.getElementById("cooldown-preset").value;
+    const val = parseInt(document.getElementById("cooldown-value").value, 10);
+    settings.value = isNaN(val) || val < 1 ? 1 : val;
+    settings.autoSnapPhoto = document.getElementById("auto-snap-enabled").checked;
+    settings.autoDownloadSnap = document.getElementById("auto-download-snap").checked;
+
+    try {
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    } catch (e) {}
+    renderSettingsUI();
+  }
+
+  function applyPreset() {
+    const preset = document.getElementById("cooldown-preset").value;
+    if (preset === "hours") document.getElementById("cooldown-value").value = 24;
+    if (preset === "days") document.getElementById("cooldown-value").value = 7;
+    if (preset === "minutes") document.getElementById("cooldown-value").value = 30;
+    saveSettings();
+  }
+
+  function renderSettingsUI() {
+    document.getElementById("cooldown-enabled").checked = settings.enabled;
+    document.getElementById("cooldown-preset").value = settings.preset;
+    document.getElementById("cooldown-value").value = settings.value;
+    document.getElementById("auto-snap-enabled").checked = settings.autoSnapPhoto !== false;
+    document.getElementById("auto-download-snap").checked = !!settings.autoDownloadSnap;
+
+    const inputsWrap = document.getElementById("cooldown-inputs");
+    const customWrap = document.getElementById("custom-duration-wrap");
+    const label = document.getElementById("cooldown-value-label");
+    const summary = document.getElementById("cooldown-summary");
+
+    inputsWrap.style.opacity = settings.enabled ? "1" : "0.45";
+    inputsWrap.style.pointerEvents = settings.enabled ? "auto" : "none";
+
+    if (["hours", "days", "minutes"].indexOf(settings.preset) !== -1) {
+      customWrap.style.display = "block";
+      label.textContent = settings.preset.charAt(0).toUpperCase() + settings.preset.slice(1);
+    } else {
+      customWrap.style.display = "none";
+    }
+
+    if (!settings.enabled) {
+      summary.textContent = "OFF (No Cooldown)";
+      summary.style.color = "#94a3b8";
+    } else {
+      summary.style.color = "#60a5fa";
+      if (settings.preset === "weekly") summary.textContent = "Same Week (Mon–Sun)";
+      else if (settings.preset === "forever") summary.textContent = "Permanent (1x Only)";
+      else summary.textContent = settings.value + " " + settings.preset;
+    }
+  }
+
+  function getWeekKey(timestamp) {
+    const d = new Date(timestamp);
+    const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = date.getUTCDay() || 7;
+    date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+    return date.getUTCFullYear() + "-W" + String(weekNo).padStart(2, "0");
+  }
+
+  function checkCooldown(memberId, nowTs) {
+    if (!settings.enabled) return { isDuplicate: false, previousLog: null, remainingText: "" };
+
+    const matching = logs.filter(function (item) {
+      return item.id.toLowerCase() === memberId.toLowerCase() && !item.cooldownCleared;
+    });
+
+    if (matching.length === 0) {
+      return { isDuplicate: false, previousLog: null, remainingText: "" };
+    }
+
+    const latest = matching[0];
+    const elapsedMs = nowTs - latest.timestamp;
+
+    if (settings.preset === "forever") {
+      return {
+        isDuplicate: true,
+        previousLog: latest,
+        remainingText: "Already registered once (permanent lock)."
+      };
+    }
+
+    if (settings.preset === "weekly") {
+      if (getWeekKey(nowTs) === getWeekKey(latest.timestamp)) {
+        return {
+          isDuplicate: true,
+          previousLog: latest,
+          remainingText: "Already scanned in week " + getWeekKey(nowTs) + "."
+        };
+      }
+      return { isDuplicate: false, previousLog: latest, remainingText: "" };
+    }
+
+    let windowMs = 0;
+    if (settings.preset === "minutes") windowMs = settings.value * 60 * 1000;
+    if (settings.preset === "hours") windowMs = settings.value * 60 * 60 * 1000;
+    if (settings.preset === "days") windowMs = settings.value * 24 * 60 * 60 * 1000;
+
+    if (elapsedMs < windowMs) {
+      const remMs = windowMs - elapsedMs;
+      const remMins = Math.ceil(remMs / 60000);
+      const remHrs = (remMs / 3600000).toFixed(1);
+      const remLabel = remMins < 60 ? remMins + " min(s)" : remHrs + " hr(s)";
+      return {
+        isDuplicate: true,
+        previousLog: latest,
+        remainingText: "Cooldown active: " + remLabel + " remaining."
+      };
+    }
+
+    return { isDuplicate: false, previousLog: latest, remainingText: "" };
+  }
+
+  function triggerShutterEffect() {
+    const flash = document.getElementById("shutter-flash");
+    if (flash) {
+      flash.classList.add("active");
+      requestAnimationFrame(function () {
+        setTimeout(function () { flash.classList.remove("active"); }, 55);
+      });
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(1200, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(320, ctx.currentTime + 0.06);
+      gain.gain.setValueAtTime(0.16, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.065);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.07);
+    } catch (e) {}
+  }
+
+  async function applyCameraFocusAndExposure(track) {
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : {};
+      const advanced = [];
+      if (Array.isArray(caps.focusMode) && caps.focusMode.indexOf("continuous") !== -1) {
+        advanced.push({ focusMode: "continuous" });
+      }
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.indexOf("continuous") !== -1) {
+        advanced.push({ exposureMode: "continuous" });
+      }
+      if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.indexOf("continuous") !== -1) {
+        advanced.push({ whiteBalanceMode: "continuous" });
+      }
+      if (advanced.length > 0) {
+        await track.applyConstraints({ advanced: advanced });
+      }
+    } catch (e) {}
+  }
+
+  function updateTorchButtonUI() {
+    const btn = document.getElementById("btn-toggle-torch");
+    if (!btn) return;
+    btn.textContent = torchEnabled ? "Torch: ON" : "Torch: OFF";
+    btn.className = torchEnabled ? "btn-primary btn-sm" : "btn-secondary btn-sm";
+  }
+
+  async function toggleTorch() {
+    if (!mediaStream || !isCameraRunning) {
+      alert("Start the camera first to toggle the torch.");
+      return;
+    }
+    const track = mediaStream.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== "function") {
+      alert("Torch control is not supported on this device/browser.");
+      return;
+    }
+    const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : {};
+    if (!caps.torch) {
+      alert("Flashlight/torch is not available on this camera lens.");
+      return;
+    }
+    const nextState = !torchEnabled;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: nextState }] });
+      torchEnabled = nextState;
+      updateTorchButtonUI();
+    } catch (err) {
+      alert("Could not toggle torch: " + (err && err.message ? err.message : err));
+    }
+  }
+
+  // Computes edge sharpness (Laplacian-like second-difference variance) on a downsampled luminance grid
+  function computeFrameSharpnessScore(video) {
+    const sw = 320;
+    const vh = video.videoHeight || 1;
+    const vw = video.videoWidth || 1;
+    const sh = Math.max(120, Math.round((vh / vw) * sw));
+    const scoreCanvas = document.createElement("canvas");
+    scoreCanvas.width = sw;
+    scoreCanvas.height = sh;
+    const sctx = scoreCanvas.getContext("2d", { willReadFrequently: true });
+    sctx.drawImage(video, 0, 0, sw, sh);
+
+    const data = sctx.getImageData(0, 0, sw, sh).data;
+    const gray = new Float32Array(sw * sh);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+
+    let sum = 0;
+    let sumSq = 0;
+    let count = 0;
+    // Focus weight on the central 70% barcode/ID zone
+    const xStart = Math.floor(sw * 0.15);
+    const xEnd = Math.ceil(sw * 0.85);
+    const yStart = Math.floor(sh * 0.15);
+    const yEnd = Math.ceil(sh * 0.85);
+
+    for (let y = yStart; y < yEnd - 1; y++) {
+      const row = y * sw;
+      for (let x = xStart; x < xEnd - 1; x++) {
+        const idx = row + x;
+        const lap = -4 * gray[idx] + gray[idx - 1] + gray[idx + 1] + gray[idx - sw] + gray[idx + sw];
+        sum += lap;
+        sumSq += lap * lap;
+        count++;
+      }
+    }
+    if (count === 0) return 0;
+    const mean = sum / count;
+    return Math.max(0, sumSq / count - mean * mean);
+  }
+
+  function renderSnapshotCanvas(video, memberId, timestampMs) {
+    const maxDim = 1080;
+    let w = video.videoWidth;
+    let h = video.videoHeight;
+    if (w > maxDim || h > maxDim) {
+      const ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    if (currentFacingMode === "user") {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, w, h);
+    if (currentFacingMode === "user") {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    const barHeight = Math.max(30, Math.round(h * 0.065));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(0, h - barHeight, w, barHeight);
+
+    const fontSize = Math.max(12, Math.round(barHeight * 0.48));
+    ctx.font = "bold " + fontSize + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "#34d399";
+    ctx.textBaseline = "middle";
+
+    ctx.fillText(memberId + " • " + formatDateTime(timestampMs), 12, h - barHeight / 2);
+
+    return canvas.toDataURL("image/jpeg", 0.82);
+  }
+
+  function waitFrames(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  // Waits briefly for motion/focus to settle, samples 3 frames, and picks the sharpest one
+  async function captureCameraSnapshot(memberId, timestampMs) {
+    const video = document.getElementById("live-video");
+    if (!video || video.readyState < 2 || !video.videoWidth) return null;
+
+    await waitFrames(180);
+
+    let bestScore = -1;
+    let bestDataUrl = null;
+    const sampleCount = 3;
+
+    for (let i = 0; i < sampleCount; i++) {
+      if (i > 0) await waitFrames(75);
+      if (!video.videoWidth || video.readyState < 2) continue;
+      const score = computeFrameSharpnessScore(video);
+      if (score >= bestScore) {
+        bestScore = score;
+        bestDataUrl = renderSnapshotCanvas(video, memberId, timestampMs);
+      }
+    }
+
+    return bestDataUrl || renderSnapshotCanvas(video, memberId, timestampMs);
+  }
+
+  function downloadDataUrlImage(dataUrl, memberId, timestampMs) {
+    if (!dataUrl) return;
+    const safeId = memberId.replace(/[^A-Z0-9_-]/gi, "_");
+    const tsTag = new Date(timestampMs).toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = "SCAN_" + safeId + "_" + tsTag + ".jpg";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function buildInvertedScanCanvas(video, maxDim) {
+    const cap = maxDim || 1400;
+    const sw = video.videoWidth || 0;
+    const sh = video.videoHeight || 0;
+    if (!sw || !sh) return null;
+
+    let w = sw;
+    let h = sh;
+    if (w > cap || h > cap) {
+      const ratio = Math.min(cap / w, cap / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    if (currentFacingMode === "user") {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, w, h);
+    if (currentFacingMode === "user") {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    // Invert RGB channels & boost contrast for light-on-dark / inverted barcodes & ID text
+    const contrast = 1.35;
+    for (let i = 0; i < data.length; i += 4) {
+      let r = 255 - data[i];
+      let g = 255 - data[i + 1];
+      let b = 255 - data[i + 2];
+
+      r = (r - 128) * contrast + 128;
+      g = (g - 128) * contrast + 128;
+      b = (b - 128) * contrast + 128;
+
+      data[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+      data[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+      data[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  }
+
+  async function detectFromInvertedCanvas(invCanvas) {
+    if (!invCanvas) return null;
+
+    if (nativeDetector) {
+      try {
+        const hits = await nativeDetector.detect(invCanvas);
+        if (hits && hits.length > 0) {
+          for (let h = 0; h < hits.length; h++) {
+            const valid = filterValidMembershipCandidate(hits[h].rawValue);
+            if (valid) return { id: valid, method: "Inverted Barcode" };
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (typeof Html5Qrcode !== "undefined") {
+      let tmpScanner = null;
+      try {
+        tmpScanner = new Html5Qrcode("file-scanner-hidden");
+        const blob = await new Promise(function (res) {
+          invCanvas.toBlob(res, "image/jpeg", 0.92);
+        });
+        if (blob) {
+          const fileObj = new File([blob], "inverted_scan.jpg", { type: "image/jpeg" });
+          const decoded = await tmpScanner.scanFile(fileObj, false);
+          const valid = filterValidMembershipCandidate(decoded);
+          if (valid) return { id: valid, method: "Inverted Barcode" };
+        }
+      } catch (e) {}
+      if (tmpScanner) {
+        try { tmpScanner.clear(); } catch (e) {}
+      }
+    }
+
+    if (typeof Tesseract !== "undefined") {
+      try {
+        const worker = await getOcrWorker();
+        const ocrRes = await worker.recognize(invCanvas);
+        const text = ocrRes && ocrRes.data ? ocrRes.data.text : "";
+        const extracted = extractMembershipIdFromText(text);
+        if (extracted) {
+          return { id: extracted, method: "Inverted OCR" };
+        }
+      } catch (e) {}
+    }
+
+    return null;
+  }
+
+  async function snapInvertedOcrAndScan() {
+    if (!isCameraRunning || isCapturingSharpPhoto) {
+      if (!isCameraRunning) alert("Start the camera first to snap & scan inverted barcodes/IDs.");
+      return;
+    }
+
+    const video = document.getElementById("live-video");
+    const statusLbl = document.getElementById("cam-status");
+    const btn = document.getElementById("btn-snap-inverted-ocr");
+    if (!video || video.readyState < 2 || !video.videoWidth) {
+      alert("Camera frame is not ready yet. Try again in a moment.");
+      return;
+    }
+
+    isCapturingSharpPhoto = true;
+    const prevStatus = statusLbl ? statusLbl.textContent : "";
+    if (statusLbl) statusLbl.textContent = "Snapping & running inverted OCR/barcode scan...";
+    if (btn) btn.disabled = true;
+
+    try {
+      const nowTs = Date.now();
+      const invCanvas = buildInvertedScanCanvas(video, 1400);
+      const photoDataUrl = invCanvas ? invCanvas.toDataURL("image/jpeg", 0.85) : await captureCameraSnapshot("INVERTED_SCAN", nowTs);
+
+      if (photoDataUrl) {
+        triggerShutterEffect();
+        if (settings.autoDownloadSnap) {
+          downloadDataUrlImage(photoDataUrl, "INVERTED_OCR", nowTs);
+        }
+      }
+
+      const detected = await detectFromInvertedCanvas(invCanvas);
+
+      if (detected && detected.id) {
+        let cleanId = String(detected.id || "").trim().toUpperCase();
+        if (/^[0-9]{6,18}$/.test(cleanId)) {
+          cleanId = "ID" + cleanId;
+        }
+        const check = checkCooldown(cleanId, nowTs);
+        const entry = {
+          uid: "log_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
+          id: cleanId,
+          timestamp: nowTs,
+          source: detected.method,
+          isDuplicate: check.isDuplicate,
+          cooldownCleared: false,
+          photoDataUrl: photoDataUrl
+        };
+
+        selectedDateStr = getLocalDateKey(nowTs);
+        selectedWeekMondayTs = getMondayStartTs(nowTs);
+        const dateInput = document.getElementById("daily-date-picker");
+        if (dateInput) dateInput.value = selectedDateStr;
+
+        if (entry.uid && deletedTombstones["UID:" + entry.uid]) {
+          delete deletedTombstones["UID:" + entry.uid];
+          persistTombstones();
+        }
+        logs.unshift(entry);
+        persistLogs();
+        showStatusBanner(entry, check);
+        playBeep(!check.isDuplicate);
+
+        scanPausedForModal = true;
+        if (statusLbl) statusLbl.textContent = "Paused (Tap Next Guest)";
+        showNextGuestModal(entry, check);
+        scheduleAutoGistSyncAfterScan();
+      } else {
+        // Still save the snapped inverted picture to history so no photo is lost
+        const fallbackId = "ID_INVERTED_" + String(nowTs).slice(-6);
+        const entry = {
+          uid: "log_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
+          id: fallbackId,
+          timestamp: nowTs,
+          source: "Inverted Snap (Manual Check)",
+          isDuplicate: false,
+          cooldownCleared: false,
+          photoDataUrl: photoDataUrl
+        };
+        selectedDateStr = getLocalDateKey(nowTs);
+        selectedWeekMondayTs = getMondayStartTs(nowTs);
+        const dateInput = document.getElementById("daily-date-picker");
+        if (dateInput) dateInput.value = selectedDateStr;
+
+        logs.unshift(entry);
+        persistLogs();
+        playBeep(false);
+        openPhotoLightbox(photoDataUrl, "Inverted Snap — No ID Text/Barcode Read", nowTs);
+      }
+    } finally {
+      isCapturingSharpPhoto = false;
+      if (btn) btn.disabled = false;
+      if (statusLbl && isCameraRunning && !scanPausedForModal) {
+        statusLbl.textContent = prevStatus || (currentFacingMode === "environment" ? "Back Camera Live" : "Front Camera Live");
+      }
+    }
+  }
+
+  async function manualSnapTest() {
+    if (!isCameraRunning || isCapturingSharpPhoto) return;
+    isCapturingSharpPhoto = true;
+    try {
+      const nowTs = Date.now();
+      const photo = await captureCameraSnapshot("SNAPSHOT", nowTs);
+      if (photo) {
+        triggerShutterEffect();
+        openPhotoLightbox(photo, "Manual Snapshot (Sharpest)", nowTs);
+      }
+    } finally {
+      isCapturingSharpPhoto = false;
+    }
+  }
+
+  async function processMembershipId(rawCode, source, options) {
+    const src = source || "Camera";
+    const opts = options || {};
+    const showModal = typeof opts.showModal === "boolean" ? opts.showModal : true;
+    const silentBeep = typeof opts.silentBeep === "boolean" ? opts.silentBeep : false;
+
+    if ((scanPausedForModal || isCapturingSharpPhoto) && src === "Camera") return null;
+
+    let cleanId = String(rawCode || "").trim().toUpperCase();
+    if (!cleanId) return null;
+    if (/^[0-9]{6,18}$/.test(cleanId)) {
+      cleanId = "ID" + cleanId;
+    }
+    if (!cleanId.startsWith("ID")) {
+      if (src === "Manual" || src === "Batch Input") {
+        alert('Only IDs starting with "ID" are allowed (e.g. ID0993000125314). Rejected: ' + cleanId);
+      }
+      return null;
+    }
+
+    const nowTs = Date.now();
+    if (
+      src === "Camera" &&
+      lastScannedBuffer.code === cleanId &&
+      nowTs - lastScannedBuffer.time < 2200
+    ) {
+      return null;
+    }
+    lastScannedBuffer = { code: cleanId, time: nowTs };
+
+    const check = checkCooldown(cleanId, nowTs);
+
+    let photoDataUrl = null;
+    if (isCameraRunning && settings.autoSnapPhoto !== false && (src === "Camera" || src === "Manual")) {
+      isCapturingSharpPhoto = true;
+      const statusLbl = document.getElementById("cam-status");
+      const prevStatus = statusLbl ? statusLbl.textContent : "";
+      if (statusLbl) statusLbl.textContent = "Stabilizing & picking sharpest frame...";
+      try {
+        photoDataUrl = await captureCameraSnapshot(cleanId, nowTs);
+      } finally {
+        isCapturingSharpPhoto = false;
+        if (statusLbl && isCameraRunning && !scanPausedForModal) {
+          statusLbl.textContent = prevStatus || (currentFacingMode === "environment" ? "Back Camera Live" : "Front Camera Live");
+        }
+      }
+      if (photoDataUrl) {
+        triggerShutterEffect();
+        if (settings.autoDownloadSnap) {
+          downloadDataUrlImage(photoDataUrl, cleanId, nowTs);
+        }
+      }
+    }
+
+    const entry = {
+      uid: "log_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
+      id: cleanId,
+      timestamp: nowTs,
+      source: src,
+      isDuplicate: check.isDuplicate,
+      cooldownCleared: false,
+      photoDataUrl: photoDataUrl
+    };
+
+    // Keep Daily & Weekly selectors aligned when a fresh scan happens today
+    selectedDateStr = getLocalDateKey(nowTs);
+    selectedWeekMondayTs = getMondayStartTs(nowTs);
+    const dateInput = document.getElementById("daily-date-picker");
+    if (dateInput) dateInput.value = selectedDateStr;
+
+    if (entry.uid && deletedTombstones["UID:" + entry.uid]) {
+      delete deletedTombstones["UID:" + entry.uid];
+      persistTombstones();
+    }
+    logs.unshift(entry);
+    persistLogs();
+    showStatusBanner(entry, check);
+    if (!silentBeep) playBeep(!check.isDuplicate);
+
+    if (showModal) {
+      if (isCameraRunning) {
+        scanPausedForModal = true;
+        document.getElementById("cam-status").textContent = "Paused (Tap Next Guest)";
+      }
+      showNextGuestModal(entry, check);
+    }
+
+    scheduleAutoGistSyncAfterScan();
+
+    return entry;
+  }
+
+  function cancelWrongScan() {
+    if (!activeModalEntryUid) {
+      handleNextGuest();
+      return;
+    }
+    const uidToRemove = activeModalEntryUid;
+    deleteLog(uidToRemove);
+    const box = document.getElementById("status-box");
+    if (box) box.style.display = "none";
+    lastScannedBuffer = { code: null, time: 0 };
+    handleNextGuest();
+  }
+
+  let modalPhotoScale = 1;
+  let modalPhotoPanX = 0;
+  let modalPhotoPanY = 0;
+  let isDraggingModalPhoto = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let waSyncCurrentMode = "export";
+
+  function applyModalPhotoTransform() {
+    const img = document.getElementById("modal-photo-img");
+    const zoomBtn = document.getElementById("btn-zoom-toggle");
+    if (img) {
+      img.style.transform =
+        "translate(" + modalPhotoPanX + "px, " + modalPhotoPanY + "px) scale(" + modalPhotoScale + ")";
+      img.style.cursor = modalPhotoScale > 1 ? "grab" : "zoom-in";
+    }
+    if (zoomBtn) {
+      zoomBtn.textContent = "🔍 " + modalPhotoScale + "x";
+    }
+  }
+
+  function resetModalPhotoZoom() {
+    modalPhotoScale = 1;
+    modalPhotoPanX = 0;
+    modalPhotoPanY = 0;
+    applyModalPhotoTransform();
+  }
+
+  function cycleModalPhotoZoom() {
+    if (modalPhotoScale === 1) {
+      modalPhotoScale = 2;
+    } else if (modalPhotoScale === 2) {
+      modalPhotoScale = 3;
+    } else {
+      modalPhotoScale = 1;
+      modalPhotoPanX = 0;
+      modalPhotoPanY = 0;
+    }
+    applyModalPhotoTransform();
+  }
+
+  (function initModalPhotoGestures() {
+    const stage = document.getElementById("modal-photo-stage");
+    if (!stage) return;
+
+    let lastTapTime = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+
+    function getTouchDist(touches) {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    stage.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "touch" && !e.isPrimary) return;
+      const now = Date.now();
+      if (now - lastTapTime < 280) {
+        cycleModalPhotoZoom();
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
+
+      if (modalPhotoScale > 1) {
+        isDraggingModalPhoto = true;
+        dragStartX = e.clientX - modalPhotoPanX;
+        dragStartY = e.clientY - modalPhotoPanY;
+        try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+
+    stage.addEventListener("pointermove", function (e) {
+      if (!isDraggingModalPhoto || modalPhotoScale <= 1) return;
+      const maxPan = 90 * modalPhotoScale;
+      modalPhotoPanX = Math.max(-maxPan, Math.min(maxPan, e.clientX - dragStartX));
+      modalPhotoPanY = Math.max(-maxPan, Math.min(maxPan, e.clientY - dragStartY));
+      applyModalPhotoTransform();
+    });
+
+    stage.addEventListener("pointerup", function (e) {
+      if (isDraggingModalPhoto) {
+        isDraggingModalPhoto = false;
+        try { stage.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+
+    stage.addEventListener("touchstart", function (e) {
+      if (e.touches.length === 2) {
+        isDraggingModalPhoto = false;
+        pinchStartDist = getTouchDist(e.touches);
+        pinchStartScale = modalPhotoScale;
+      }
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", function (e) {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dist = getTouchDist(e.touches);
+        const nextScale = Math.max(1, Math.min(4, Number((pinchStartScale * (dist / pinchStartDist)).toFixed(2))));
+        modalPhotoScale = nextScale;
+        if (modalPhotoScale === 1) {
+          modalPhotoPanX = 0;
+          modalPhotoPanY = 0;
+        }
+        applyModalPhotoTransform();
+      }
+    }, { passive: true });
+  })();
+
+  function buildWaSyncText(targetLogs) {
+    const list = Array.isArray(targetLogs) ? targetLogs : logs;
+    return list
+      .slice()
+      .reverse()
+      .map(function (item) {
+        const iso = new Date(item.timestamp).toISOString();
+        const readable = formatDateTime(item.timestamp);
+        const status = item.isDuplicate ? "DUP" : "VALID";
+        const src = String(item.source || "Scan").replace(/\|/g, "/");
+        return item.id + " | " + iso + " | " + readable + " | " + src + " | " + status;
+      })
+      .join("\n");
+  }
+
+  function parseWaSyncLines(rawText) {
+    const lines = String(rawText || "")
+      .split(/\r?\n/)
+      .map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.length > 0; });
+
+    const parsed = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^===.*===$/.test(line)) continue;
+
+      const parts = line.split("|").map(function (p) { return p.trim(); });
+      let id = "";
+      let ts = NaN;
+      let source = "WA Sync";
+      let isDuplicate = false;
+
+      if (parts.length >= 2) {
+        id = parts[0].toUpperCase();
+        const t1 = Date.parse(parts[1]);
+        const t2 = parts[2] ? Date.parse(parts[2]) : NaN;
+        if (!isNaN(t1)) {
+          ts = t1;
+        } else if (!isNaN(t2)) {
+          ts = t2;
+        }
+        if (parts[3]) source = parts[3];
+        if (parts[4] && parts[4].toUpperCase().indexOf("DUP") !== -1) isDuplicate = true;
+      } else {
+        const tokenMatch = line.match(/([A-Za-z0-9_-]{3,})/);
+        if (tokenMatch) id = tokenMatch[1].toUpperCase();
+        const rest = line.replace(tokenMatch ? tokenMatch[0] : "", "").trim();
+        if (rest) {
+          const parsedRest = Date.parse(rest);
+          if (!isNaN(parsedRest)) ts = parsedRest;
+        }
+      }
+
+      if (!id) continue;
+      if (isNaN(ts)) ts = Date.now() + i;
+
+      parsed.push({
+        uid: "wa_" + ts + "_" + i + "_" + Math.random().toString(36).slice(2, 6),
+        id: id,
+        timestamp: ts,
+        source: source,
+        isDuplicate: isDuplicate,
+        cooldownCleared: false
+      });
+    }
+    return parsed;
+  }
+
+  function openWaSyncModal(mode) {
+    waSyncCurrentMode = mode === "import" ? "import" : "export";
+    document.getElementById("wa-sync-modal").classList.add("show");
+    switchWaSyncMode(waSyncCurrentMode);
+  }
+
+  function closeWaSyncModal() {
+    document.getElementById("wa-sync-modal").classList.remove("show");
+    const fb = document.getElementById("wa-sync-feedback");
+    if (fb) fb.textContent = "";
+  }
+
+  function switchWaSyncMode(mode) {
+    waSyncCurrentMode = mode === "import" ? "import" : "export";
+    const expBtn = document.getElementById("btn-wa-mode-export");
+    const impBtn = document.getElementById("btn-wa-mode-import");
+    const ta = document.getElementById("wa-sync-textarea");
+    const actions = document.getElementById("wa-sync-actions");
+    const fb = document.getElementById("wa-sync-feedback");
+
+    if (fb) fb.textContent = "";
+    expBtn.className = waSyncCurrentMode === "export" ? "btn-primary btn-sm" : "btn-secondary btn-sm";
+    impBtn.className = waSyncCurrentMode === "import" ? "btn-primary btn-sm" : "btn-secondary btn-sm";
+
+    if (waSyncCurrentMode === "export") {
+      const periodLogs = getLogsForCurrentPeriod();
+      const sourceLogs = periodLogs.length ? periodLogs : logs;
+      ta.readOnly = false;
+      ta.value = buildWaSyncText(sourceLogs);
+      ta.placeholder = "Exported ID & timestamp lines appear here...";
+      actions.innerHTML =
+        '<button type="button" class="btn-primary btn-sm" onclick="copyWaSyncText()" style="flex:1;">📋 Copy for WA</button>' +
+        '<button type="button" class="btn-secondary btn-sm" onclick="downloadWaSyncTxt()" style="flex:1;">💾 Save .TXT</button>';
+    } else {
+      ta.readOnly = false;
+      ta.value = "";
+      ta.placeholder = "Paste ID & timestamp lines sent via WhatsApp here...\nExample: ID0993000125912 | 2026-12-13T10:15:00.000Z | 13 Dec 2026, 17:15:00 | Camera | VALID";
+      actions.innerHTML =
+        '<button type="button" class="btn-primary btn-sm" onclick="importWaSyncText()" style="flex:1;">✓ Merge Into History</button>';
+    }
+  }
+
+  async function copyWaSyncText() {
+    const ta = document.getElementById("wa-sync-textarea");
+    const fb = document.getElementById("wa-sync-feedback");
+    if (!ta || !ta.value.trim()) {
+      if (fb) fb.textContent = "No text logs to copy.";
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(ta.value);
+      } else {
+        ta.select();
+        document.execCommand("copy");
+      }
+      if (fb) {
+        fb.style.color = "#34d399";
+        fb.textContent = "Copied text-only log! Paste into WhatsApp to send to the other device.";
+      }
+    } catch (e) {
+      ta.select();
+      if (fb) {
+        fb.style.color = "#fcd34d";
+        fb.textContent = "Text selected — tap Copy on your keyboard menu.";
+      }
+    }
+  }
+
+  function downloadWaSyncTxt() {
+    const ta = document.getElementById("wa-sync-textarea");
+    if (!ta || !ta.value.trim()) {
+      alert("No text log available to export.");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(ta.value, "membership_ids_sync_" + stamp + ".txt", "text/plain");
+  }
+
+  function importWaSyncText() {
+    const ta = document.getElementById("wa-sync-textarea");
+    const fb = document.getElementById("wa-sync-feedback");
+    const incoming = parseWaSyncLines(ta ? ta.value : "");
+    if (!incoming.length) {
+      if (fb) {
+        fb.style.color = "#f87171";
+        fb.textContent = "No valid ID + time lines found to import.";
+      }
+      return;
+    }
+
+    const existingKeys = new Set(
+      logs.map(function (l) {
+        return l.id.toUpperCase() + "|" + Math.floor(l.timestamp / 1000);
+      })
+    );
+
+    let added = 0;
+    let skipped = 0;
+
+    incoming.forEach(function (entry) {
+      const key = entry.id.toUpperCase() + "|" + Math.floor(entry.timestamp / 1000);
+      if (existingKeys.has(key)) {
+        skipped++;
+      } else {
+        existingKeys.add(key);
+        logs.push(entry);
+        added++;
+      }
+    });
+
+    logs.sort(function (a, b) { return b.timestamp - a.timestamp; });
+    persistLogs();
+
+    if (fb) {
+      fb.style.color = "#34d399";
+      fb.textContent = "Synced " + added + " new log(s)" + (skipped ? " (" + skipped + " already present skipped)." : ".");
+    }
+    if (added > 0 && ta) {
+      ta.value = "";
+    }
+  }
+
+  function showNextGuestModal(entry, check) {
+    activeModalEntryUid = entry.uid;
+    const modal = document.getElementById("scan-modal");
+    const card = document.getElementById("modal-card");
+    const icon = document.getElementById("modal-icon");
+    const title = document.getElementById("modal-title");
+    const idEl = document.getElementById("modal-id");
+    const photoBox = document.getElementById("modal-photo-box");
+    const photoImg = document.getElementById("modal-photo-img");
+    const photoCaption = document.getElementById("modal-photo-caption");
+    const sub = document.getElementById("modal-sub");
+    const extraActions = document.getElementById("modal-extra-actions");
+    const retakeBtn = document.getElementById("btn-modal-retake");
+
+    idEl.textContent = entry.id;
+    extraActions.innerHTML = "";
+
+    const memberAllScans = logs.filter(function (l) {
+      return String(l.id || "").toUpperCase() === String(entry.id || "").toUpperCase();
+    });
+    const btnModalJourney = document.createElement("button");
+    btnModalJourney.type = "button";
+    btnModalJourney.className = "btn-secondary btn-sm";
+    btnModalJourney.textContent = "📊 History (" + memberAllScans.length + "x)";
+    btnModalJourney.onclick = function () {
+      openMemberJourneyModal(entry.id);
+    };
+    extraActions.appendChild(btnModalJourney);
+
+    if (retakeBtn) {
+      retakeBtn.disabled = false;
+      retakeBtn.textContent = "↺ Retake";
+    }
+
+    if (entry.photoDataUrl) {
+      photoBox.style.display = "block";
+      photoImg.src = entry.photoDataUrl;
+      photoCaption.textContent = settings.autoDownloadSnap
+        ? "Preview ready • Saved to Downloads"
+        : "Preview ready • Attached to log";
+
+      const btnSavePic = document.createElement("button");
+      btnSavePic.type = "button";
+      btnSavePic.className = "btn-secondary btn-sm";
+      btnSavePic.textContent = "Save Photo";
+      btnSavePic.onclick = function () {
+        downloadDataUrlImage(entry.photoDataUrl, entry.id, entry.timestamp);
+      };
+      extraActions.appendChild(btnSavePic);
+    } else {
+      photoBox.style.display = "none";
+      photoImg.src = "";
+    }
+
+    if (entry.isDuplicate && check && check.previousLog) {
+      card.classList.add("dup-mode");
+      icon.textContent = "!";
+      title.textContent = "Duplicate Flagged!";
+      sub.innerHTML = "Previously scanned on <b>" + formatDateTime(check.previousLog.timestamp) + "</b> (" + escapeHtml(check.previousLog.source) + ").<br/>" + escapeHtml(check.remainingText) + "<br/><b>Retake photo or tap Next Guest?</b>";
+
+      const btnClear = document.createElement("button");
+      btnClear.type = "button";
+      btnClear.className = "btn-success btn-sm";
+      btnClear.textContent = "Remove Cooldown";
+      btnClear.onclick = function () {
+        removeCooldownForId(entry.id, entry.uid);
+        card.classList.remove("dup-mode");
+        icon.textContent = "✓";
+        title.textContent = "Cooldown Removed & Valid!";
+        sub.innerHTML = "Cooldown cleared for " + escapeHtml(entry.id) + ". Retake photo or tap Next Guest.";
+        btnClear.remove();
+      };
+      extraActions.appendChild(btnClear);
+
+      const btnDiscard = document.createElement("button");
+      btnDiscard.type = "button";
+      btnDiscard.className = "btn-secondary btn-sm";
+      btnDiscard.textContent = "Discard Scan";
+      btnDiscard.onclick = function () {
+        deleteLog(entry.uid);
+        document.getElementById("status-box").style.display = "none";
+        handleNextGuest();
+      };
+      extraActions.appendChild(btnDiscard);
+    } else {
+      card.classList.remove("dup-mode");
+      icon.textContent = "✓";
+      title.textContent = entry.photoDataUrl ? "Photo Preview Ready" : "Scan Recorded";
+      sub.innerHTML = "Logged via " + escapeHtml(entry.source) + " at " + formatDateTime(entry.timestamp) + ".<br/><b>Want to retake photo or move to Next Guest?</b>";
+    }
+
+    resetModalPhotoZoom();
+    modal.classList.add("show");
+  }
+
+  async function handleRetakePhoto() {
+    if (!activeModalEntryUid) return;
+    const entry = logs.find(function (item) { return item.uid === activeModalEntryUid; });
+    if (!entry) return;
+
+    const retakeBtn = document.getElementById("btn-modal-retake");
+    const photoCaption = document.getElementById("modal-photo-caption");
+    const photoImg = document.getElementById("modal-photo-img");
+    const photoBox = document.getElementById("modal-photo-box");
+
+    if (!isCameraRunning) {
+      await startNativeCamera();
+      if (!isCameraRunning) return;
+    }
+
+    if (retakeBtn) {
+      retakeBtn.disabled = true;
+      retakeBtn.textContent = "Snapping...";
+    }
+    if (photoCaption) {
+      photoCaption.textContent = "Hold steady — picking sharpest frame...";
+    }
+
+    isCapturingSharpPhoto = true;
+    try {
+      const freshTs = Date.now();
+      const freshPhoto = await captureCameraSnapshot(entry.id, freshTs);
+      if (freshPhoto) {
+        entry.photoDataUrl = freshPhoto;
+        entry.timestamp = freshTs;
+        triggerShutterEffect();
+        persistLogs();
+
+        if (photoBox) photoBox.style.display = "block";
+        if (photoImg) photoImg.src = freshPhoto;
+        if (photoCaption) {
+          photoCaption.textContent = settings.autoDownloadSnap
+            ? "Retaken & saved to Downloads (" + formatDateTime(freshTs) + ")"
+            : "Retaken at " + formatDateTime(freshTs) + " — Retake again or tap Next Guest?";
+        }
+        if (settings.autoDownloadSnap) {
+          downloadDataUrlImage(freshPhoto, entry.id, freshTs);
+        }
+
+        const check = checkCooldown(entry.id, freshTs);
+        showStatusBanner(entry, check);
+      } else if (photoCaption) {
+        photoCaption.textContent = "Camera frame not ready — adjust framing and tap Retake again.";
+      }
+    } finally {
+      isCapturingSharpPhoto = false;
+      if (retakeBtn) {
+        retakeBtn.disabled = false;
+        retakeBtn.textContent = "↺ Retake";
+      }
+    }
+  }
+
+  async function handleNextGuest() {
+    activeModalEntryUid = null;
+    document.getElementById("scan-modal").classList.remove("show");
+    scanPausedForModal = false;
+
+    if (resumeCameraOnNextGuest) {
+      resumeCameraOnNextGuest = false;
+      await startNativeCamera();
+      return;
+    }
+
+    if (isCameraRunning) {
+      document.getElementById("cam-status").textContent =
+        currentFacingMode === "environment" ? "Back Camera Live" : "Front Camera Live";
+    }
+  }
+
+  function showStatusBanner(entry, check) {
+    const box = document.getElementById("status-box");
+    const tag = document.getElementById("status-tag");
+    const timeEl = document.getElementById("status-time");
+    const codeEl = document.getElementById("status-code");
+    const metaEl = document.getElementById("status-meta");
+    const photoPreviewEl = document.getElementById("status-photo-preview");
+    const actionsEl = document.getElementById("status-actions");
+
+    box.className = "status-box " + (entry.isDuplicate ? "dup" : "ok");
+    tag.textContent = entry.isDuplicate ? "DUPLICATE FLAGGED" : "VALID & SAVED";
+    timeEl.textContent = formatDateTime(entry.timestamp) + " (" + entry.source + ")";
+    codeEl.textContent = entry.id;
+    actionsEl.innerHTML = "";
+    photoPreviewEl.innerHTML = "";
+
+    if (entry.photoDataUrl) {
+      const thumb = document.createElement("img");
+      thumb.src = entry.photoDataUrl;
+      thumb.alt = "Scan photo";
+      thumb.onclick = function () {
+        openPhotoLightbox(entry.photoDataUrl, entry.id, entry.timestamp);
+      };
+      photoPreviewEl.appendChild(thumb);
+
+      const info = document.createElement("div");
+      info.style.fontSize = "0.78rem";
+      info.style.color = "#cbd5e1";
+      info.innerHTML = "<b>Auto-photo attached</b><br/><span style=\"color:var(--muted);\">Tap thumbnail to view or download</span>";
+      photoPreviewEl.appendChild(info);
+    }
+
+    if (entry.isDuplicate && check.previousLog) {
+      metaEl.innerHTML = "<b>Previous Scan:</b> " + formatDateTime(check.previousLog.timestamp) + " via " + escapeHtml(check.previousLog.source) + "<br/>" + escapeHtml(check.remainingText);
+
+      const btnRemoveCd = document.createElement("button");
+      btnRemoveCd.type = "button";
+      btnRemoveCd.className = "btn-success btn-sm";
+      btnRemoveCd.textContent = "Remove Cooldown for This ID";
+      btnRemoveCd.onclick = function () {
+        removeCooldownForId(entry.id, entry.uid);
+      };
+      actionsEl.appendChild(btnRemoveCd);
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-secondary btn-sm";
+      btnDel.textContent = "Discard This Scan";
+      btnDel.onclick = function () {
+        deleteLog(entry.uid);
+        box.style.display = "none";
+      };
+      actionsEl.appendChild(btnDel);
+    } else {
+      metaEl.innerHTML = "Saved to phone storage.";
+    }
+  }
+
+  function removeCooldownForId(memberId, currentEntryUid) {
+    logs.forEach(function (item) {
+      if (item.id.toLowerCase() === memberId.toLowerCase()) {
+        item.cooldownCleared = true;
+        if (item.uid === currentEntryUid) {
+          item.isDuplicate = false;
+        }
+      }
+    });
+    persistLogs();
+
+    const box = document.getElementById("status-box");
+    box.className = "status-box ok";
+    document.getElementById("status-tag").textContent = "COOLDOWN REMOVED";
+    document.getElementById("status-meta").textContent =
+      "Cooldown cleared for " + memberId + ". Future scans will pass normally.";
+    document.getElementById("status-actions").innerHTML = "";
+  }
+
+  function deleteEntryPhoto(uid) {
+    const item = logs.find(function (l) { return l.uid === uid; });
+    if (!item || !item.photoDataUrl) return;
+    delete item.photoDataUrl;
+    persistLogs();
+  }
+
+  function deleteLog(uid) {
+    const removed = logs.filter(function (item) {
+      return item.uid === uid;
+    });
+    logs = logs.filter(function (item) {
+      return item.uid !== uid;
+    });
+    if (removed.length) {
+      recordDeletedEntries(removed);
+    }
+    persistLogs();
+    scheduleAutoGistSyncAfterScan();
+  }
+
+  function clearAllHistory() {
+    if (!logs.length) return;
+    if (confirm("Delete all saved Membership ID logs and captured photos from this phone?")) {
+      recordDeletedEntries(logs);
+      logs = [];
+      persistLogs();
+      document.getElementById("status-box").style.display = "none";
+      document.getElementById("bulk-summary").style.display = "none";
+      scheduleAutoGistSyncAfterScan();
+    }
+  }
+
+  async function toggleCamera() {
+    if (isCameraRunning) {
+      stopNativeCamera();
+    } else {
+      await startNativeCamera();
+    }
+  }
+
+  function stopNativeCamera() {
+    if (scanLoopTimer) {
+      clearTimeout(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(function (track) {
+        try { track.stop(); } catch (e) {}
+      });
+      mediaStream = null;
+    }
+
+    const video = document.getElementById("live-video");
+    const reticle = document.getElementById("scan-reticle");
+    const placeholder = document.getElementById("cam-placeholder");
+    const btn = document.getElementById("btn-toggle-cam");
+    const statusLbl = document.getElementById("cam-status");
+    const extraCamControls = document.getElementById("camera-extra-controls");
+
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+      video.style.display = "none";
+    }
+    if (reticle) reticle.style.display = "none";
+    if (placeholder) placeholder.style.display = "block";
+    if (extraCamControls) extraCamControls.style.display = "none";
+
+    torchEnabled = false;
+    isCapturingSharpPhoto = false;
+    updateTorchButtonUI();
+    isCameraRunning = false;
+    scanPausedForModal = false;
+    btn.textContent = "Start Scanner & Camera";
+    btn.className = "btn-primary";
+    statusLbl.textContent = "Camera Idle";
+  }
+
+  async function startNativeCamera() {
+    const video = document.getElementById("live-video");
+    const reticle = document.getElementById("scan-reticle");
+    const placeholder = document.getElementById("cam-placeholder");
+    const btn = document.getElementById("btn-toggle-cam");
+    const statusLbl = document.getElementById("cam-status");
+    const extraCamControls = document.getElementById("camera-extra-controls");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert("Camera API is unavailable in this browser/page context. Make sure the page is opened via HTTPS or localhost and Camera permission is allowed.");
+      return;
+    }
+
+    statusLbl.textContent = "Requesting camera...";
+
+    const constraintCandidates = [
+      {
+        audio: false,
+        video: {
+          facingMode: { ideal: currentFacingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      },
+      {
+        audio: false,
+        video: { facingMode: currentFacingMode }
+      },
+      {
+        audio: false,
+        video: true
+      }
+    ];
+
+    let stream = null;
+    let lastError = null;
+
+    for (let i = 0; i < constraintCandidates.length; i++) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraintCandidates[i]);
+        if (stream) break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!stream) {
+      statusLbl.textContent = "Camera Blocked/Unavailable";
+      alert(
+        "Could not open camera.\n\n" +
+        "1. Allow Camera permission in Chrome / browser settings.\n" +
+        "2. Ensure the page uses HTTPS or localhost.\n\n" +
+        "Details: " + (lastError && lastError.message ? lastError.message : String(lastError || "Permission denied"))
+      );
+      return;
+    }
+
+    mediaStream = stream;
+    video.srcObject = stream;
+    video.classList.toggle("mirror", currentFacingMode === "user");
+
+    try {
+      await video.play();
+    } catch (playErr) {}
+
+    placeholder.style.display = "none";
+    video.style.display = "block";
+    reticle.style.display = "block";
+    extraCamControls.style.display = "grid";
+
+    torchEnabled = false;
+    updateTorchButtonUI();
+    const videoTrack = mediaStream.getVideoTracks()[0];
+    await applyCameraFocusAndExposure(videoTrack);
+
+    isCameraRunning = true;
+    scanPausedForModal = false;
+    btn.textContent = "Stop Camera";
+    btn.className = "btn-danger";
+    statusLbl.textContent = currentFacingMode === "environment" ? "Back Camera Live" : "Front Camera Live";
+
+    startLiveFrameDecodeLoop();
+  }
+
+  async function switchCameraLens() {
+    currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
+    if (isCameraRunning) {
+      stopNativeCamera();
+      await startNativeCamera();
+    }
+  }
+
+  function buildProcessedBarcodeCanvas(source, options) {
+    const opts = options || {};
+    const cap = opts.maxDim || 1280;
+    const cropCenterBand = !!opts.cropCenterBand;
+
+    const sw = source.videoWidth || source.naturalWidth || source.width || 0;
+    const sh = source.videoHeight || source.naturalHeight || source.height || 0;
+    if (!sw || !sh) return null;
+
+    let sx = 0;
+    let sy = 0;
+    let cropW = sw;
+    let cropH = sh;
+
+    if (cropCenterBand) {
+      sx = Math.floor(sw * 0.05);
+      cropW = Math.max(10, Math.floor(sw * 0.90));
+      sy = Math.floor(sh * 0.16);
+      cropH = Math.max(10, Math.floor(sh * 0.68));
+    }
+
+    let w = cropW;
+    let h = cropH;
+    if (w > cap || h > cap) {
+      const ratio = Math.min(cap / w, cap / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, w, h);
+
+    if (opts.highContrast) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const contrast = 1.45;
+      for (let i = 0; i < data.length; i += 4) {
+        let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lum = (lum - 128) * contrast + 128;
+        if (lum < 0) lum = 0;
+        else if (lum > 255) lum = 255;
+        data[i] = lum;
+        data[i + 1] = lum;
+        data[i + 2] = lum;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    return canvas;
+  }
+
+  function filterValidMembershipCandidate(rawVal) {
+    if (!rawVal) return null;
+    let clean = String(rawVal).trim().toUpperCase().replace(/\s+/g, "");
+    if (/^[0-9]{6,18}$/.test(clean)) {
+      clean = "ID" + clean;
+    }
+    return clean.startsWith("ID") ? clean : null;
+  }
+
+  async function detectBarcodeWithFallback(source, fallbackScanner, frameFileFactory) {
+    if (nativeDetector) {
+      const passOrder = [
+        { highContrast: false, cropCenterBand: true, maxDim: 1280 },
+        { highContrast: false, cropCenterBand: false, maxDim: 1280 },
+        { highContrast: true, cropCenterBand: true, maxDim: 1280 }
+      ];
+
+      for (let p = 0; p < passOrder.length; p++) {
+        try {
+          const passCanvas =
+            !passOrder[p].highContrast && !passOrder[p].cropCenterBand
+              ? source
+              : buildProcessedBarcodeCanvas(source, passOrder[p]);
+          if (!passCanvas) continue;
+          const hits = await nativeDetector.detect(passCanvas);
+          if (hits && hits.length > 0) {
+            for (let h = 0; h < hits.length; h++) {
+              const valid = filterValidMembershipCandidate(hits[h].rawValue);
+              if (valid) return valid;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (fallbackScanner && typeof frameFileFactory === "function") {
+      try {
+        const f = await frameFileFactory();
+        if (f) {
+          const decoded = await fallbackScanner.scanFile(f, false);
+          const valid = filterValidMembershipCandidate(decoded);
+          if (valid) return valid;
+        }
+      } catch (e) {}
+    }
+
+    return null;
+  }
+
+  function startLiveFrameDecodeLoop() {
+    let fallbackScanner = null;
+    let liveOcrInFlight = false;
+    let lastOcrAttemptTs = 0;
+
+    if (typeof Html5Qrcode !== "undefined") {
+      try {
+        fallbackScanner = new Html5Qrcode("file-scanner-hidden");
+      } catch (e) {}
+    }
+
+    // Pre-warm OCR worker right as camera opens so text "ID..." recognition is instant
+    if (typeof Tesseract !== "undefined") {
+      getOcrWorker().catch(function () {});
+    }
+
+    const tick = async function () {
+      if (!isCameraRunning) return;
+
+      const video = document.getElementById("live-video");
+      if (!scanPausedForModal && !isCapturingSharpPhoto && video && video.readyState >= 2 && video.videoWidth > 0) {
+        try {
+          // 1. Kick off live text OCR ("ID...") continuously in parallel so scanner works even without a readable barcode
+          const now = Date.now();
+          if (!liveOcrInFlight && typeof Tesseract !== "undefined" && now - lastOcrAttemptTs >= 450) {
+            liveOcrInFlight = true;
+            lastOcrAttemptTs = now;
+            const ocrCanvas = buildProcessedBarcodeCanvas(video, {
+              maxDim: 960,
+              highContrast: true,
+              cropCenterBand: true
+            });
+            if (ocrCanvas) {
+              getOcrWorker()
+                .then(function (worker) {
+                  return worker.recognize(ocrCanvas);
+                })
+                .then(function (res) {
+                  if (!isCameraRunning || scanPausedForModal || isCapturingSharpPhoto) return;
+                  const txt = res && res.data ? res.data.text : "";
+                  const ocrId = extractMembershipIdFromText(txt);
+                  if (ocrId && ocrId.startsWith("ID")) {
+                    processMembershipId(ocrId, "Camera", { showModal: true });
+                  }
+                })
+                .catch(function () {})
+                .finally(function () {
+                  liveOcrInFlight = false;
+                });
+            } else {
+              liveOcrInFlight = false;
+            }
+          }
+
+          // 2. Simultaneously run barcode detection on the current frame
+          const buildFrameFile = async function () {
+            const procCanvas = buildProcessedBarcodeCanvas(video, {
+              maxDim: 960,
+              highContrast: false,
+              cropCenterBand: true
+            });
+            if (!procCanvas) return null;
+            const blob = await new Promise(function (res) {
+              procCanvas.toBlob(res, "image/jpeg", 0.88);
+            });
+            if (!blob) return null;
+            return new File([blob], "frame.jpg", { type: "image/jpeg" });
+          };
+
+          const rawDecoded = await detectBarcodeWithFallback(video, fallbackScanner, buildFrameFile);
+          if (rawDecoded) {
+            await processMembershipId(rawDecoded, "Camera", { showModal: true });
+          }
+        } catch (err) {}
+      }
+
+      if (isCameraRunning) {
+        scanLoopTimer = setTimeout(tick, nativeDetector ? 150 : 260);
+      }
+    };
+
+    tick();
+  }
+
+  function triggerGalleryPicker() {
+    const input = document.getElementById("gallery-input");
+    if (!input) return;
+    try {
+      input.value = "";
+      input.click();
+    } catch (e) {
+      alert("Unable to open gallery file picker in this browser.");
+    }
+  }
+
+  function decodeImageElementToCanvas(img, maxDim, enhanceGrayscale) {
+    const capDim = maxDim || 1600;
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    let w = srcW;
+    let h = srcH;
+    if (w > capDim || h > capDim) {
+      const ratio = Math.min(capDim / w, capDim / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (enhanceGrayscale) {
+      ctx.filter = "contrast(1.4) grayscale(1)";
+    }
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
+  }
+
+  function createEnhancedCropCanvas(img, cropTopRatio, cropHeightRatio) {
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    const sy = Math.max(0, Math.floor(srcH * cropTopRatio));
+    const sh = Math.min(srcH - sy, Math.floor(srcH * cropHeightRatio));
+
+    const scale = srcW < 1200 ? 2 : 1.5;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(srcW * scale);
+    canvas.height = Math.floor(sh * scale);
+
+    const ctx = canvas.getContext("2d");
+    ctx.filter = "contrast(1.5) grayscale(1)";
+    ctx.drawImage(img, 0, sy, srcW, sh, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (typeof FileReader !== "undefined") {
+        const reader = new FileReader();
+        reader.onload = function () {
+          const img = new Image();
+          img.onload = function () { resolve(img); };
+          img.onerror = function (err) { reject(err); };
+          img.src = reader.result;
+        };
+        reader.onerror = function (err) { reject(err); };
+        reader.readAsDataURL(file);
+      } else if (typeof URL !== "undefined" && URL.createObjectURL) {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(objUrl);
+          resolve(img);
+        };
+        img.onerror = function (err) {
+          URL.revokeObjectURL(objUrl);
+          reject(err);
+        };
+        img.src = objUrl;
+      } else {
+        reject(new Error("File reading unsupported"));
+      }
+    });
+  }
+
+  function extractMembershipIdFromText(rawText) {
+    if (!rawText) return null;
+
+    const normalized = String(rawText)
+      .toUpperCase()
+      .replace(/[|]/g, "I")
+      .replace(/\b[1IL]D\s*[-:]?\s*([0-9OQ]{6,16})\b/g, function (_, digits) {
+        return "ID" + digits.replace(/[OQ]/g, "0");
+      })
+      .replace(/\bID\s+([0-9OQ]{6,16})\b/g, function (_, digits) {
+        return "ID" + digits.replace(/[OQ]/g, "0");
+      });
+
+    const numericIdMatch = normalized.match(/\bID[0-9]{6,16}\b/);
+    if (numericIdMatch && numericIdMatch[0].startsWith("ID")) return numericIdMatch[0];
+
+    const alphaIdMatch = normalized.match(/\bID[A-Z0-9]{6,16}\b/);
+    if (alphaIdMatch && alphaIdMatch[0].startsWith("ID")) return alphaIdMatch[0];
+
+    return null;
+  }
+
+  async function getOcrWorker() {
+    if (sharedTesseractWorker) return sharedTesseractWorker;
+    if (typeof Tesseract === "undefined") {
+      throw new Error("Tesseract OCR script did not load.");
+    }
+    sharedTesseractWorker = await Tesseract.createWorker("eng");
+    return sharedTesseractWorker;
+  }
+
+  async function decodeSingleGalleryFile(file, fileScanner, onStageUpdate) {
+    const nameMatch = extractMembershipIdFromText(file.name);
+    const img = await loadImageFromFile(file);
+
+    if (nativeDetector) {
+      if (onStageUpdate) onStageUpdate("Scanning barcode (Native)...");
+      try {
+        const hits = await nativeDetector.detect(img);
+        if (hits && hits.length > 0 && hits[0].rawValue) {
+          return { id: hits[0].rawValue, method: "Gallery Barcode" };
+        }
+      } catch (e) {}
+
+      try {
+        const hiContrastCanvas = decodeImageElementToCanvas(img, 1800, true);
+        const hits2 = await nativeDetector.detect(hiContrastCanvas);
+        if (hits2 && hits2.length > 0 && hits2[0].rawValue) {
+          return { id: hits2[0].rawValue, method: "Gallery Barcode" };
+        }
+      } catch (e) {}
+    }
+
+    if (fileScanner) {
+      if (onStageUpdate) onStageUpdate("Scanning barcode (Decoder)...");
+      try {
+        const decoded = await fileScanner.scanFile(file, false);
+        if (decoded) {
+          return { id: decoded, method: "Gallery Barcode" };
+        }
+      } catch (e) {}
+    }
+
+    if (typeof Tesseract !== "undefined") {
+      try {
+        const worker = await getOcrWorker();
+        if (onStageUpdate) onStageUpdate("Reading ID text (OCR)...");
+        const normCanvas = decodeImageElementToCanvas(img, 1400, false);
+        const fullRes = await worker.recognize(normCanvas);
+        const fullText = fullRes && fullRes.data ? fullRes.data.text : "";
+        const fullMatch = extractMembershipIdFromText(fullText);
+        if (fullMatch) {
+          return { id: fullMatch, method: "Gallery Text OCR" };
+        }
+
+        if (onStageUpdate) onStageUpdate("Zooming into ID text area...");
+        const cropCanvas = createEnhancedCropCanvas(img, 0.30, 0.50);
+        const cropRes = await worker.recognize(cropCanvas);
+        const cropText = cropRes && cropRes.data ? cropRes.data.text : "";
+        const cropMatch = extractMembershipIdFromText(cropText);
+        if (cropMatch) {
+          return { id: cropMatch, method: "Gallery Text OCR" };
+        }
+      } catch (ocrErr) {}
+    }
+
+    if (nameMatch) {
+      return { id: nameMatch, method: "Filename ID" };
+    }
+
+    return null;
+  }
+
+  async function handleBulkGalleryUpload(event) {
+    const files = Array.from((event && event.target && event.target.files) || []);
+    if (!files.length) return;
+
+    const wasRunning = isCameraRunning;
+    if (wasRunning) {
+      stopNativeCamera();
+    }
+
+    const progressEl = document.getElementById("ocr-progress");
+    const summaryEl = document.getElementById("bulk-summary");
+    progressEl.style.display = "block";
+    summaryEl.style.display = "none";
+
+    let fileScanner = null;
+    if (typeof Html5Qrcode !== "undefined") {
+      try {
+        fileScanner = new Html5Qrcode("file-scanner-hidden");
+      } catch (e) {}
+    }
+
+    const isBulk = files.length > 1;
+    const results = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      progressEl.textContent = "Image " + (i + 1) + " of " + files.length + " (" + file.name + "): Reading...";
+
+      let decodedObj = null;
+      try {
+        decodedObj = await decodeSingleGalleryFile(file, fileScanner, function (stage) {
+          progressEl.textContent = "Image " + (i + 1) + "/" + files.length + " (" + file.name + "): " + stage;
+        });
+      } catch (err) {}
+
+      if (decodedObj && decodedObj.id) {
+        const logged = await processMembershipId(decodedObj.id, decodedObj.method, {
+          showModal: !isBulk,
+          silentBeep: isBulk
+        });
+        results.push({
+          fileName: file.name,
+          id: decodedObj.id,
+          method: decodedObj.method,
+          isDuplicate: logged ? logged.isDuplicate : false,
+          ok: true
+        });
+      } else {
+        results.push({
+          fileName: file.name,
+          id: null,
+          method: "Failed",
+          ok: false
+        });
+      }
+    }
+
+    if (fileScanner) {
+      try { fileScanner.clear(); } catch (e) {}
+    }
+    if (event && event.target) event.target.value = "";
+    progressEl.style.display = "none";
+
+    if (isBulk) {
+      playBeep(true);
+      const okCount = results.filter(function (r) { return r.ok; }).length;
+      const failCount = results.length - okCount;
+      const lines = results.map(function (r) {
+        return r.ok
+          ? "• <b>" + escapeHtml(r.id) + "</b> (" + escapeHtml(r.method) + ")" + (r.isDuplicate ? ' <span style="color:#f87171;">[DUP]</span>' : "")
+          : "• <span style=\"color:#f87171;\">Unreadable:</span> " + escapeHtml(r.fileName);
+      });
+      summaryEl.style.display = "block";
+      summaryEl.innerHTML = "<b>Gallery Import Complete:</b> " + okCount + " logged, " + failCount + " failed<br/>" + lines.join("<br/>");
+      if (wasRunning) {
+        await startNativeCamera();
+      }
+    } else {
+      const single = results[0];
+      if (single && single.ok) {
+        if (wasRunning) resumeCameraOnNextGuest = true;
+      } else {
+        alert("Could not detect a barcode or ID text in \"" + (single ? single.fileName : "image") + "\". Try cropping closer to the barcode/ID or type it manually.");
+        if (wasRunning) {
+          await startNativeCamera();
+        }
+      }
+    }
+  }
+
+  function openPhotoLightbox(dataUrl, memberId, timestampMs) {
+    const lb = document.getElementById("photo-lightbox");
+    const img = document.getElementById("lightbox-img");
+    const cap = document.getElementById("lightbox-caption");
+    const dlBtn = document.getElementById("lightbox-download-btn");
+
+    img.src = dataUrl;
+    cap.textContent = memberId + " • " + formatDateTime(timestampMs);
+    dlBtn.onclick = function () {
+      downloadDataUrlImage(dataUrl, memberId, timestampMs);
+    };
+    lb.classList.add("show");
+  }
+
+  function closePhotoLightbox() {
+    document.getElementById("photo-lightbox").classList.remove("show");
+  }
+
+  function toggleHistoryToolsDropdown(event) {
+    if (event) event.stopPropagation();
+    const menu = document.getElementById("history-tools-menu");
+    const chev = document.getElementById("history-tools-chevron");
+    if (!menu) return;
+    const isOpen = menu.classList.toggle("open");
+    if (chev) chev.textContent = isOpen ? "▲" : "▼";
+  }
+
+  function closeHistoryToolsDropdown() {
+    const menu = document.getElementById("history-tools-menu");
+    const chev = document.getElementById("history-tools-chevron");
+    if (menu) menu.classList.remove("open");
+    if (chev) chev.textContent = "▼";
+  }
+
+  document.addEventListener("click", function (e) {
+    const wrap = document.getElementById("history-tools-dropdown-wrap");
+    if (wrap && !wrap.contains(e.target)) {
+      closeHistoryToolsDropdown();
+    }
+  });
+
+  function formatRelativeTimeAgo(ts) {
+    const diffMs = Math.max(0, Date.now() - ts);
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return mins + " min" + (mins === 1 ? "" : "s") + " ago";
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + " hr" + (hrs === 1 ? "" : "s") + " ago";
+    const days = Math.floor(hrs / 24);
+    return days + " day" + (days === 1 ? "" : "s") + " ago";
+  }
+
+  function openMemberJourneyModal(memberId) {
+    const targetId = String(memberId || "").trim().toUpperCase();
+    const memberLogs = logs
+      .filter(function (item) {
+        return String(item.id || "").toUpperCase() === targetId;
+      })
+      .sort(function (a, b) {
+        return b.timestamp - a.timestamp;
+      });
+
+    document.getElementById("mj-member-id").textContent = targetId;
+
+    const totalCount = memberLogs.length;
+    const validCount = memberLogs.filter(function (l) { return !l.isDuplicate; }).length;
+    const dupCount = totalCount - validCount;
+
+    document.getElementById("mj-total-scans").textContent =
+      totalCount + (totalCount === 1 ? " time" : " times");
+
+    if (totalCount > 0) {
+      const latest = memberLogs[0];
+      const earliest = memberLogs[memberLogs.length - 1];
+      document.getElementById("mj-last-scan").innerHTML =
+        formatDateTime(latest.timestamp) +
+        '<div style="font-size:0.7rem; color:#60a5fa; font-weight:600;">(' + formatRelativeTimeAgo(latest.timestamp) + ')</div>';
+      document.getElementById("mj-first-scan").innerHTML =
+        formatDateTime(earliest.timestamp) +
+        '<div style="font-size:0.7rem; color:#94a3b8; font-weight:600;">via ' + escapeHtml(earliest.source) + '</div>';
+    } else {
+      document.getElementById("mj-last-scan").textContent = "Never";
+      document.getElementById("mj-first-scan").textContent = "—";
+    }
+
+    document.getElementById("mj-valid-dup").innerHTML =
+      '<span style="color:#34d399;">' + validCount + ' Valid</span> • <span style="color:#f87171;">' + dupCount + ' Dup</span>';
+
+    const timelineEl = document.getElementById("mj-timeline-list");
+    if (totalCount === 0) {
+      timelineEl.innerHTML = '<div class="empty-state">No scan records found for this ID.</div>';
+    } else {
+      timelineEl.innerHTML = memberLogs
+        .map(function (entry, idx) {
+          const visitNumber = totalCount - idx;
+          const badgeHtml = entry.isDuplicate
+            ? '<span class="h-badge dup">Duplicate</span>'
+            : entry.cooldownCleared
+            ? '<span class="h-badge ok">CD Cleared</span>'
+            : '<span class="h-badge ok">Valid</span>';
+          const photoBtn = entry.photoDataUrl
+            ? '<button type="button" class="btn-secondary btn-sm" onclick="viewEntryPhoto('' + entry.uid + '')" style="padding:4px 7px; font-size:0.72rem;">📷 View</button>'
+            : "";
+
+          return (
+            '<div class="journey-step ' + (entry.isDuplicate ? "is-dup" : "is-ok") + '">' +
+              '<div style="min-width:0; flex:1;">' +
+                '<div style="font-size:0.8rem; font-weight:700; color:#f8fafc;">#' + visitNumber + ' • ' + formatDateTime(entry.timestamp) + ' ' + badgeHtml + '</div>' +
+                '<div style="font-size:0.72rem; color:var(--muted); margin-top:2px;">Joined via <b>' + escapeHtml(entry.source) + '</b> • ' + formatRelativeTimeAgo(entry.timestamp) + '</div>' +
+              '</div>' +
+              photoBtn +
+            '</div>'
+          );
+        })
+        .join("");
+    }
+
+    document.getElementById("member-journey-modal").classList.add("show");
+  }
+
+  function closeMemberJourneyModal() {
+    document.getElementById("member-journey-modal").classList.remove("show");
+  }
+
+  function viewEntryPhoto(uid) {
+    const item = logs.find(function (l) { return l.uid === uid; });
+    if (item && item.photoDataUrl) {
+      openPhotoLightbox(item.photoDataUrl, item.id, item.timestamp);
+    }
+  }
+
+  async function submitManual() {
+    const input = document.getElementById("manual-id");
+    const val = input.value.trim();
+    if (!val) return;
+    await processMembershipId(val, "Manual", { showModal: true });
+    input.value = "";
+  }
+
+  function parseBatchIds(rawText) {
+    if (!rawText) return [];
+    return String(rawText)
+      .split(/[\r\n,;\t\s]+/)
+      .map(function (s) { return s.trim().toUpperCase(); })
+      .filter(function (s) { return s.length > 0; });
+  }
+
+  function updateBatchCountPreview() {
+    const raw = document.getElementById("batch-ids-input").value;
+    const ids = parseBatchIds(raw);
+    const badge = document.getElementById("batch-count-badge");
+    badge.textContent = ids.length + " ID" + (ids.length === 1 ? "" : "s") + " detected";
+  }
+
+  function clearBatchBox() {
+    document.getElementById("batch-ids-input").value = "";
+    updateBatchCountPreview();
+  }
+
+  async function submitBatchIds() {
+    const textarea = document.getElementById("batch-ids-input");
+    const ids = parseBatchIds(textarea.value);
+    if (!ids.length) {
+      alert("Paste or type at least one Membership ID in the batch box first.");
+      return;
+    }
+
+    const results = [];
+    for (let i = 0; i < ids.length; i++) {
+      const entry = await processMembershipId(ids[i], "Batch Input", {
+        showModal: false,
+        silentBeep: true
+      });
+      if (entry) results.push(entry);
+    }
+
+    const dupCount = results.filter(function (r) { return r.isDuplicate; }).length;
+    const validCount = results.length - dupCount;
+    playBeep(dupCount === 0);
+
+    const summaryEl = document.getElementById("bulk-summary");
+    const lines = results.map(function (r) {
+      return r.isDuplicate
+        ? "• <b>" + escapeHtml(r.id) + "</b> — <span style=\"color:#f87171;\">DUPLICATE FLAGGED</span>"
+        : "• <b>" + escapeHtml(r.id) + "</b> — <span style=\"color:#34d399;\">Valid</span>";
+    });
+
+    summaryEl.style.display = "block";
+    summaryEl.innerHTML =
+      "<b>Batch Logged (" + results.length + " IDs):</b> " +
+      "<span style=\"color:#34d399;\">" + validCount + " valid</span>, " +
+      "<span style=\"color:#f87171;\">" + dupCount + " duplicate</span><br/>" +
+      lines.join("<br/>");
+
+    textarea.value = "";
+    updateBatchCountPreview();
+  }
+
+  // Returns logs matching the currently selected period (Daily, Weekly, or Total)
+  function getLogsForCurrentPeriod() {
+    if (historyViewMode === "daily") {
+      return logs.filter(function (item) {
+        return getLocalDateKey(item.timestamp) === selectedDateStr;
+      });
+    }
+    if (historyViewMode === "weekly") {
+      const weekEndTs = getWeekEndTs(selectedWeekMondayTs);
+      return logs.filter(function (item) {
+        return item.timestamp >= selectedWeekMondayTs && item.timestamp <= weekEndTs;
+      });
+    }
+    return logs.slice();
+  }
+
+  function toggleHistoryFilter(filterType) {
+    activeHistoryFilter = activeHistoryFilter === filterType ? "all" : filterType;
+    renderHistory();
+  }
+
+  function resetDeleteAllPicGuard() {
+    deleteAllPicArmed = false;
+    if (deleteAllPicArmTimer) {
+      clearTimeout(deleteAllPicArmTimer);
+      deleteAllPicArmTimer = null;
+    }
+    const btn = document.getElementById("btn-delete-all-pic");
+    if (btn) {
+      btn.classList.remove("danger-armed");
+      btn.textContent = "🔒 Tap Twice to Delete All Pic";
+    }
+  }
+
+  function handleDeleteAllPicClick() {
+    const withPhotosCount = logs.filter(function (l) { return !!l.photoDataUrl; }).length;
+    if (withPhotosCount === 0) {
+      alert("No saved photos to delete.");
+      return;
+    }
+
+    const btn = document.getElementById("btn-delete-all-pic");
+    if (!deleteAllPicArmed) {
+      deleteAllPicArmed = true;
+      if (btn) {
+        btn.classList.add("danger-armed");
+        btn.textContent = "⚠️ Tap Again to Confirm Delete (" + withPhotosCount + " Pic)";
+      }
+      if (deleteAllPicArmTimer) clearTimeout(deleteAllPicArmTimer);
+      deleteAllPicArmTimer = setTimeout(function () {
+        resetDeleteAllPicGuard();
+      }, 3500);
+      return;
+    }
+
+    resetDeleteAllPicGuard();
+    if (!confirm("Delete all " + withPhotosCount + " saved photo(s)? ID logs will stay.")) {
+      return;
+    }
+
+    logs.forEach(function (item) {
+      if (item.photoDataUrl) {
+        delete item.photoDataUrl;
+      }
+    });
+    persistLogs();
+  }
+
+  // Gist state initialized at top of script
+
+  function loadGistConfigUI() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_GIST);
+      if (raw) {
+        gistConfig = Object.assign({}, gistConfig, JSON.parse(raw));
+      }
+    } catch (e) {}
+
+    const idEl = document.getElementById("gist-id-input");
+    const tokEl = document.getElementById("gist-token-input");
+    const autoEl = document.getElementById("gist-auto-sync-enabled");
+    if (idEl) idEl.value = gistConfig.gistId || "";
+    if (tokEl) tokEl.value = gistConfig.token || "";
+    if (autoEl) autoEl.checked = !!gistConfig.autoSyncAfterScan;
+    updateGistStatusBadge();
+  }
+
+  function saveGistConfig() {
+    const idEl = document.getElementById("gist-id-input");
+    const tokEl = document.getElementById("gist-token-input");
+    const autoEl = document.getElementById("gist-auto-sync-enabled");
+    gistConfig.gistId = (idEl ? idEl.value : "").trim();
+    gistConfig.token = (tokEl ? tokEl.value : "").trim();
+    gistConfig.autoSyncAfterScan = !!(autoEl && autoEl.checked);
+    try {
+      localStorage.setItem(STORAGE_KEY_GIST, JSON.stringify(gistConfig));
+    } catch (e) {}
+    updateGistStatusBadge();
+  }
+
+  function scheduleAutoGistSyncAfterScan() {
+    if (!gistConfig.autoSyncAfterScan) return;
+    if (!gistConfig.token || !gistConfig.gistId) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setGistFeedback("Offline — scan saved locally; will sync when back online.", "#f59e0b");
+      return;
+    }
+
+    if (gistAutoSyncDebounceTimer) {
+      clearTimeout(gistAutoSyncDebounceTimer);
+    }
+    // Debounce slightly (600ms) so batch scans or rapid retakes coalesce into a single Gist sync
+    gistAutoSyncDebounceTimer = setTimeout(function () {
+      gistAutoSyncDebounceTimer = null;
+      if (gistSyncInFlight) {
+        gistPendingResync = true;
+        return;
+      }
+      syncWithGitHubGist({ silent: true });
+    }, 600);
+  }
+
+  window.addEventListener("online", function () {
+    if (gistConfig.autoSyncAfterScan && gistConfig.token && gistConfig.gistId) {
+      scheduleAutoGistSyncAfterScan();
+    }
+  });
+
+  function toggleGistTokenVisibility() {
+    const tokEl = document.getElementById("gist-token-input");
+    const btn = document.getElementById("btn-toggle-token-vis");
+    if (!tokEl) return;
+    const isPass = tokEl.type === "password";
+    tokEl.type = isPass ? "text" : "password";
+    if (btn) btn.textContent = isPass ? "Hide" : "Show";
+  }
+
+  function updateGistStatusBadge(overrideText, overrideColor) {
+    const badge = document.getElementById("gist-sync-status");
+    if (!badge) return;
+    if (overrideText) {
+      badge.textContent = overrideText;
+      badge.style.color = overrideColor || "#60a5fa";
+      return;
+    }
+    if (!gistConfig.token) {
+      badge.textContent = "Token Missing";
+      badge.style.color = "#f59e0b";
+      return;
+    }
+    if (!gistConfig.gistId) {
+      badge.textContent = "Ready to Create";
+      badge.style.color = "#60a5fa";
+      return;
+    }
+    badge.textContent = gistConfig.lastSyncedAt ? "Synced " + formatShortDate(gistConfig.lastSyncedAt) : "Configured";
+    badge.style.color = "#34d399";
+  }
+
+  function setGistFeedback(msg, color) {
+    const el = document.getElementById("gist-sync-feedback");
+    if (!el) return;
+    el.style.color = color || "#cbd5e1";
+    el.textContent = msg;
+  }
+
+  function sanitizeLogsForGist(sourceLogs) {
+    return (sourceLogs || []).map(function (item) {
+      return {
+        uid: item.uid,
+        id: String(item.id || "").toUpperCase(),
+        timestamp: Number(item.timestamp || Date.now()),
+        source: String(item.source || "Scan"),
+        isDuplicate: !!item.isDuplicate,
+        cooldownCleared: !!item.cooldownCleared
+      };
+    });
+  }
+
+  function buildGistHeaders(token) {
+    return {
+      "Accept": "application/vnd.github+json",
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+  }
+
+  async function createNewGitHubGist() {
+    saveGistConfig();
+    if (!gistConfig.token) {
+      updateGistStatusBadge("Token Missing", "#f87171");
+      setGistFeedback("Paste your GitHub Personal Access Token into the token box first, then tap ＋ Create Gist.", "#f87171");
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      updateGistStatusBadge("Offline", "#f59e0b");
+      setGistFeedback("You appear to be offline. Connect to the internet to create a Gist.", "#f59e0b");
+      return;
+    }
+    if (gistSyncInFlight) {
+      setGistFeedback("A Gist request is already running — wait a moment and try again.", "#fbbf24");
+      return;
+    }
+    gistSyncInFlight = true;
+    updateGistStatusBadge("Creating...", "#60a5fa");
+    setGistFeedback("Creating private Gist for membership scan logs...", "#93c5fd");
+
+    try {
+      const payload = {
+        description: "Membership ID Scanner Logs (JSON Sync)",
+        public: false,
+        files: {}
+      };
+      payload.files[GIST_FILE_NAME] = {
+        content: JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          logs: sanitizeLogsForGist(logs),
+          deletedTombstones: deletedTombstones
+        }, null, 2)
+      };
+
+      const resp = await fetch("https://api.github.com/gists", {
+        method: "POST",
+        headers: buildGistHeaders(gistConfig.token),
+        body: JSON.stringify(payload)
+      });
+
+      const data = await resp.json().catch(function () { return {}; });
+      if (!resp.ok || !data.id) {
+        const apiMsg = data && data.message ? data.message : ("HTTP " + resp.status);
+        throw new Error(apiMsg + (resp.status === 403 || resp.status === 404 ? " (Check that your PAT has Gists Read & Write permission, or create a Gist on gist.github.com and paste its ID here.)" : ""));
+      }
+
+      gistConfig.gistId = data.id;
+      gistConfig.lastSyncedAt = Date.now();
+      try { localStorage.setItem(STORAGE_KEY_GIST, JSON.stringify(gistConfig)); } catch (e) {}
+
+      const idEl = document.getElementById("gist-id-input");
+      if (idEl) idEl.value = data.id;
+
+      updateGistStatusBadge("Synced", "#34d399");
+      setGistFeedback("Created private Gist (" + data.id + ") and pushed " + logs.length + " log(s).", "#34d399");
+    } catch (err) {
+      updateGistStatusBadge("Error", "#f87171");
+      setGistFeedback("Create Gist failed: " + (err && err.message ? err.message : String(err)), "#f87171");
+    } finally {
+      gistSyncInFlight = false;
+      if (gistPendingResync) {
+        gistPendingResync = false;
+        setTimeout(function () {
+          syncWithGitHubGist({ silent: true });
+        }, 300);
+      }
+    }
+  }
+
+  function mergeRemoteTombstones(remoteTombstones) {
+    if (!remoteTombstones || typeof remoteTombstones !== "object") return;
+    Object.keys(remoteTombstones).forEach(function (k) {
+      const remTs = Number(remoteTombstones[k] || 0);
+      const localTs = Number(deletedTombstones[k] || 0);
+      if (remTs > localTs) {
+        deletedTombstones[k] = remTs;
+      }
+    });
+    persistTombstones();
+  }
+
+  function mergeLogsWithRemote(remoteItems, remoteTombstones) {
+    mergeRemoteTombstones(remoteTombstones);
+
+    // Remove any local entries that were marked deleted in tombstones
+    const beforeLen = logs.length;
+    logs = logs.filter(function (localItem) {
+      return !isEntryTombstoned(localItem);
+    });
+    const purgedLocalCount = beforeLen - logs.length;
+
+    const byKey = new Map();
+    const byUid = new Set();
+
+    logs.forEach(function (localItem) {
+      if (localItem.uid) byUid.add(localItem.uid);
+      const k = String(localItem.id || "").toUpperCase() + "|" + Math.floor(Number(localItem.timestamp || 0) / 1000);
+      byKey.set(k, localItem);
+    });
+
+    let addedCount = 0;
+    (remoteItems || []).forEach(function (rem) {
+      if (!rem || !rem.id) return;
+      const cleanRem = {
+        uid: rem.uid || ("gist_" + Number(rem.timestamp || Date.now()) + "_" + Math.random().toString(36).slice(2, 6)),
+        id: String(rem.id).toUpperCase(),
+        timestamp: Number(rem.timestamp || Date.now()),
+        source: String(rem.source || "Gist Sync"),
+        isDuplicate: !!rem.isDuplicate,
+        cooldownCleared: !!rem.cooldownCleared
+      };
+
+      // Do not re-add entries that were deleted locally or on another synced device
+      if (isEntryTombstoned(cleanRem)) {
+        return;
+      }
+
+      const k = cleanRem.id + "|" + Math.floor(cleanRem.timestamp / 1000);
+      if (!byKey.has(k) && !byUid.has(cleanRem.uid)) {
+        byKey.set(k, cleanRem);
+        byUid.add(cleanRem.uid);
+        logs.push(cleanRem);
+        addedCount++;
+      } else {
+        const existing = byKey.get(k);
+        if (existing && cleanRem.cooldownCleared && !existing.cooldownCleared) {
+          existing.cooldownCleared = true;
+          existing.isDuplicate = false;
+        }
+      }
+    });
+
+    logs.sort(function (a, b) { return b.timestamp - a.timestamp; });
+    return { addedCount: addedCount, purgedLocalCount: purgedLocalCount };
+  }
+
+  async function syncWithGitHubGist(options) {
+    const opts = options || {};
+    saveGistConfig();
+    if (!gistConfig.token) {
+      if (!opts.silent) setGistFeedback("Paste your GitHub Personal Access Token first.", "#f87171");
+      return;
+    }
+    if (!gistConfig.gistId) {
+      if (!opts.silent) await createNewGitHubGist();
+      return;
+    }
+    if (gistSyncInFlight) {
+      if (opts.silent) gistPendingResync = true;
+      return;
+    }
+
+    gistSyncInFlight = true;
+    updateGistStatusBadge("Syncing...", "#60a5fa");
+    setGistFeedback("Fetching remote Gist & merging logs...", "#93c5fd");
+
+    try {
+      const getResp = await fetch("https://api.github.com/gists/" + encodeURIComponent(gistConfig.gistId), {
+        method: "GET",
+        headers: buildGistHeaders(gistConfig.token)
+      });
+      const gistData = await getResp.json().catch(function () { return {}; });
+      if (!getResp.ok) {
+        throw new Error(gistData && gistData.message ? gistData.message : "HTTP " + getResp.status);
+      }
+
+      let remoteLogs = [];
+      let remoteTombstones = {};
+      const filesObj = gistData && gistData.files ? gistData.files : {};
+      const targetFile =
+        filesObj[GIST_FILE_NAME] ||
+        Object.values(filesObj).find(function (f) { return f && String(f.filename || "").endsWith(".json"); });
+
+      if (targetFile && typeof targetFile.content === "string" && targetFile.content.trim()) {
+        const parsed = JSON.parse(targetFile.content);
+        if (Array.isArray(parsed)) {
+          remoteLogs = parsed;
+        } else if (parsed && Array.isArray(parsed.logs)) {
+          remoteLogs = parsed.logs;
+          if (parsed.deletedTombstones && typeof parsed.deletedTombstones === "object") {
+            remoteTombstones = parsed.deletedTombstones;
+          }
+        }
+      }
+
+      const mergeResult = mergeLogsWithRemote(remoteLogs, remoteTombstones);
+      const importedCount = mergeResult.addedCount;
+      const mergedClean = sanitizeLogsForGist(logs);
+
+      const patchPayload = { files: {} };
+      patchPayload.files[targetFile && targetFile.filename ? targetFile.filename : GIST_FILE_NAME] = {
+        content: JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          totalLogs: mergedClean.length,
+          logs: mergedClean,
+          deletedTombstones: deletedTombstones
+        }, null, 2)
+      };
+
+      const patchResp = await fetch("https://api.github.com/gists/" + encodeURIComponent(gistConfig.gistId), {
+        method: "PATCH",
+        headers: buildGistHeaders(gistConfig.token),
+        body: JSON.stringify(patchPayload)
+      });
+      const patchData = await patchResp.json().catch(function () { return {}; });
+      if (!patchResp.ok) {
+        throw new Error(patchData && patchData.message ? patchData.message : "HTTP " + patchResp.status);
+      }
+
+      gistConfig.lastSyncedAt = Date.now();
+      try { localStorage.setItem(STORAGE_KEY_GIST, JSON.stringify(gistConfig)); } catch (e) {}
+
+      persistLogs();
+      updateGistStatusBadge("Synced", "#34d399");
+      setGistFeedback(
+        "Sync complete: +" + importedCount + " new from Gist, " + mergedClean.length + " total saved (" + formatDateTime(gistConfig.lastSyncedAt) + ").",
+        "#34d399"
+      );
+    } catch (err) {
+      updateGistStatusBadge("Sync Failed", "#f87171");
+      setGistFeedback("Gist sync error: " + (err && err.message ? err.message : String(err)), "#f87171");
+    } finally {
+      gistSyncInFlight = false;
+    }
+  }
+
+  function renderHistory() {
+    const listEl = document.getElementById("history-list");
+    const query = document.getElementById("search-input").value.trim().toLowerCase();
+
+    // 1. Update top overview cards (Daily / Weekly / Total)
+    const todayKey = getLocalDateKey(Date.now());
+    const thisWeekMon = getMondayStartTs(Date.now());
+    const thisWeekSun = getWeekEndTs(thisWeekMon);
+
+    const dailyOverviewCount = logs.filter(function (l) {
+      return getLocalDateKey(l.timestamp) === selectedDateStr;
+    }).length;
+
+    const weekEndTs = getWeekEndTs(selectedWeekMondayTs);
+    const weeklyOverviewCount = logs.filter(function (l) {
+      return l.timestamp >= selectedWeekMondayTs && l.timestamp <= weekEndTs;
+    }).length;
+
+    document.getElementById("pcard-daily-val").textContent = dailyOverviewCount;
+    document.getElementById("pcard-daily-sub").textContent =
+      selectedDateStr === todayKey ? "Today" : formatShortDate(parseLocalDateKey(selectedDateStr).getTime());
+
+    document.getElementById("pcard-weekly-val").textContent = weeklyOverviewCount;
+    document.getElementById("pcard-weekly-sub").textContent =
+      selectedWeekMondayTs === thisWeekMon
+        ? "This Week"
+        : formatShortDate(selectedWeekMondayTs) + "–" + formatShortDate(weekEndTs);
+
+    document.getElementById("pcard-total-val").textContent = logs.length;
+    document.getElementById("pcard-total-sub").textContent = "All Time";
+
+    // 2. Highlight active period card, tab & navigator bar
+    ["daily", "weekly", "total"].forEach(function (mode) {
+      const cardEl = document.getElementById("pcard-" + mode);
+      const tabEl = document.getElementById("ptab-" + mode);
+      if (cardEl) cardEl.classList.toggle("active", historyViewMode === mode);
+      if (tabEl) tabEl.classList.toggle("active", historyViewMode === mode);
+    });
+
+    document.getElementById("nav-daily").classList.toggle("show", historyViewMode === "daily");
+    document.getElementById("nav-weekly").classList.toggle("show", historyViewMode === "weekly");
+
+    if (historyViewMode === "weekly") {
+      document.getElementById("weekly-range-title").textContent =
+        formatShortDate(selectedWeekMondayTs) + " – " + formatShortDate(weekEndTs);
+      document.getElementById("weekly-range-sub").textContent =
+        getWeekKey(selectedWeekMondayTs) + (selectedWeekMondayTs === thisWeekMon ? " (Current Week)" : "");
+    }
+
+    // 3. Filter logs for active period + search query
+    const periodLogs = getLogsForCurrentPeriod();
+    const filtered = periodLogs.filter(function (item) {
+      if (activeHistoryFilter === "photo" && !item.photoDataUrl) return false;
+      if (activeHistoryFilter === "valid" && item.isDuplicate) return false;
+      if (activeHistoryFilter === "dup" && !item.isDuplicate) return false;
+      if (!query) return true;
+      return (
+        item.id.toLowerCase().indexOf(query) !== -1 ||
+        item.source.toLowerCase().indexOf(query) !== -1
+      );
+    });
+
+    const pillValid = document.getElementById("stat-pill-valid");
+    const pillDups = document.getElementById("stat-pill-dups");
+    const pillPhotos = document.getElementById("stat-pill-photos");
+    if (pillValid) pillValid.classList.toggle("active-filter", activeHistoryFilter === "valid");
+    if (pillDups) pillDups.classList.toggle("active-filter", activeHistoryFilter === "dup");
+    if (pillPhotos) pillPhotos.classList.toggle("active-filter", activeHistoryFilter === "photo");
+
+    const periodDupCount = periodLogs.filter(function (l) { return l.isDuplicate; }).length;
+    const periodValidCount = periodLogs.length - periodDupCount;
+    const periodPhotoCount = periodLogs.filter(function (l) { return !!l.photoDataUrl; }).length;
+
+    const modePrefix = historyViewMode === "daily" ? "Daily" : historyViewMode === "weekly" ? "Weekly" : "Total";
+
+    document.getElementById("stat-view-valid").textContent = periodValidCount;
+    document.getElementById("stat-view-valid-lbl").textContent = modePrefix + " Valid";
+
+    document.getElementById("stat-view-dups").textContent = periodDupCount;
+    document.getElementById("stat-view-dups-lbl").textContent = modePrefix + " Dups";
+
+    document.getElementById("stat-view-photos").textContent = periodPhotoCount;
+    document.getElementById("stat-view-photos-lbl").textContent = modePrefix + " Photos";
+
+    document.getElementById("storage-count").textContent =
+      periodLogs.length + " " + modePrefix.toLowerCase() + " / " + logs.length + " total";
+
+    const csvBtn = document.getElementById("btn-export-csv");
+    if (csvBtn) {
+      csvBtn.textContent = "📄 Export " + modePrefix + " CSV";
+    }
+
+    const zipBtn = document.getElementById("btn-export-zip");
+    if (zipBtn) {
+      zipBtn.textContent = "🗜️ ZIP " + modePrefix + " Photos (" + periodPhotoCount + ")";
+    }
+
+    updateScopedClearButtonLabel();
+
+    if (filtered.length === 0) {
+      const emptyMsg =
+        historyViewMode === "daily"
+          ? "No scans saved for " + formatDayBanner(parseLocalDateKey(selectedDateStr).getTime()) + "."
+          : historyViewMode === "weekly"
+          ? "No scans saved for week " + formatShortDate(selectedWeekMondayTs) + " – " + formatShortDate(weekEndTs) + "."
+          : "No matching membership scans found.";
+      listEl.innerHTML = '<div class="empty-state">' + emptyMsg + '</div>';
+      return;
+    }
+
+    // Group by calendar day header when viewing Weekly or Total logs
+    let lastRenderedDayKey = null;
+    const dayCounts = {};
+    if (historyViewMode !== "daily") {
+      filtered.forEach(function (item) {
+        const dk = getLocalDateKey(item.timestamp);
+        dayCounts[dk] = (dayCounts[dk] || 0) + 1;
+      });
+    }
+
+    listEl.innerHTML = filtered
+      .map(function (item) {
+        let dayHeaderHtml = "";
+        if (historyViewMode !== "daily") {
+          const dk = getLocalDateKey(item.timestamp);
+          if (dk !== lastRenderedDayKey) {
+            lastRenderedDayKey = dk;
+            const c = dayCounts[dk] || 0;
+            dayHeaderHtml =
+              '<div class="history-day-divider">' +
+                '<span>' + formatDayBanner(item.timestamp) + '</span>' +
+                '<span>' + c + ' scan' + (c === 1 ? '' : 's') + '</span>' +
+              '</div>';
+          }
+        }
+
+        const statusBadge = item.isDuplicate
+          ? '<span class="h-badge dup">Duplicate</span>'
+          : item.cooldownCleared
+          ? '<span class="h-badge ok">Cooldown Cleared</span>'
+          : '<span class="h-badge ok">Valid</span>';
+
+        const photoThumb = item.photoDataUrl
+          ? '<img class="h-thumb" src="' + item.photoDataUrl + '" alt="Snapshot" onclick="viewEntryPhoto(\'' + item.uid + '\')" title="Tap to view captured photo" />'
+          : "";
+
+        const resetBtn = item.isDuplicate
+          ? '<button type="button" class="btn-success btn-sm" onclick="removeCooldownForId(\'' + escapeHtml(item.id) + '\', \'' + item.uid + '\')">Clear CD</button>'
+          : "";
+
+        return (
+          dayHeaderHtml +
+          '<div class="history-item ' + (item.isDuplicate ? "is-dup" : "is-ok") + '">' +
+            photoThumb +
+            '<div style="min-width:0; flex:1;">' +
+              '<div class="h-code">' + escapeHtml(item.id) + ' ' + statusBadge + '</div>' +
+              '<div class="h-sub">' + formatDateTime(item.timestamp) + ' • ' + escapeHtml(item.source) + (item.photoDataUrl ? ' • Photo' : '') + '</div>' +
+            '</div>' +
+            '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">' +
+              '<button type="button" class="btn-primary btn-sm" onclick="openMemberJourneyModal(\'' + escapeHtml(item.id) + '\')" title="View scan count, last scan & activity journey">📊 History</button>' +
+              resetBtn +
+              (item.photoDataUrl ? '<button type="button" class="btn-secondary btn-sm" onclick="deleteEntryPhoto(\'' + item.uid + '\')" title="Delete Photo Only">🗑 Pic</button>' : '') +
+              '<button type="button" class="btn-secondary btn-sm" onclick="deleteLog(\'' + item.uid + '\')" title="Delete Entry">✕</button>' +
+            '</div>' +
+          '</div>'
+        );
+      })
+      .join("");
+  }
+
+  function getFilteredLogsForCurrentView() {
+    const query = (document.getElementById("search-input") ? document.getElementById("search-input").value : "")
+      .trim()
+      .toLowerCase();
+    const periodLogs = getLogsForCurrentPeriod();
+    return periodLogs.filter(function (item) {
+      if (activeHistoryFilter === "photo" && !item.photoDataUrl) return false;
+      if (activeHistoryFilter === "valid" && item.isDuplicate) return false;
+      if (activeHistoryFilter === "dup" && !item.isDuplicate) return false;
+      if (!query) return true;
+      return (
+        item.id.toLowerCase().indexOf(query) !== -1 ||
+        item.source.toLowerCase().indexOf(query) !== -1
+      );
+    });
+  }
+
+  function getScopedViewLabel() {
+    const periodLabel =
+      historyViewMode === "daily"
+        ? selectedDateStr
+        : historyViewMode === "weekly"
+        ? "Week " + formatShortDate(selectedWeekMondayTs) + "–" + formatShortDate(getWeekEndTs(selectedWeekMondayTs))
+        : "All Time";
+
+    const filterLabel =
+      activeHistoryFilter === "photo"
+        ? "Photo Only"
+        : activeHistoryFilter === "valid"
+        ? "Valid Only"
+        : activeHistoryFilter === "dup"
+        ? "Dups Only"
+        : "";
+
+    return filterLabel ? periodLabel + " • " + filterLabel : periodLabel;
+  }
+
+  function resetScopedClearGuard() {
+    scopedClearArmed = false;
+    if (scopedClearArmTimer) {
+      clearTimeout(scopedClearArmTimer);
+      scopedClearArmTimer = null;
+    }
+    updateScopedClearButtonLabel();
+  }
+
+  function updateScopedClearButtonLabel() {
+    const btn = document.getElementById("btn-clear-scoped");
+    if (!btn) return;
+    const targetCount = getFilteredLogsForCurrentView().length;
+    if (scopedClearArmed) {
+      btn.classList.add("danger-armed");
+      btn.textContent = "⚠️ Tap Again to Clear " + targetCount + " (" + getScopedViewLabel() + ")";
+      return;
+    }
+    btn.classList.remove("danger-armed");
+    btn.textContent = "🔒 Clear " + getScopedViewLabel() + " (" + targetCount + ")";
+  }
+
+  function handleScopedClearClick() {
+    const targets = getFilteredLogsForCurrentView();
+    if (!targets.length) {
+      alert("No entries match the selected date/filter to clear.");
+      return;
+    }
+
+    if (!scopedClearArmed) {
+      scopedClearArmed = true;
+      updateScopedClearButtonLabel();
+      if (scopedClearArmTimer) clearTimeout(scopedClearArmTimer);
+      scopedClearArmTimer = setTimeout(function () {
+        resetScopedClearGuard();
+      }, 3500);
+      return;
+    }
+
+    const scopeDesc = getScopedViewLabel();
+    const countToDelete = targets.length;
+    resetScopedClearGuard();
+
+    if (!confirm("Delete " + countToDelete + " entry/entries for " + scopeDesc + "? Other dates/filters will remain untouched.")) {
+      return;
+    }
+
+    const targetUids = new Set(targets.map(function (item) { return item.uid; }));
+    recordDeletedEntries(targets);
+    logs = logs.filter(function (item) { return !targetUids.has(item.uid); });
+    persistLogs();
+    scheduleAutoGistSyncAfterScan();
+  }
+
+  function exportCSV() {
+    const targetLogs = getLogsForCurrentPeriod();
+    if (!targetLogs.length) return alert("No logs in this period to export.");
+    const headers = [
+      "Membership_ID",
+      "Date_Time",
+      "ISO_Timestamp",
+      "Photo_Captured",
+      "Source",
+      "Status",
+      "Cooldown_Cleared"
+    ];
+    const rows = targetLogs.map(function (l) {
+      return [
+        '"' + l.id.replace(/"/g, '""') + '"',
+        '"' + formatDateTime(l.timestamp) + '"',
+        '"' + new Date(l.timestamp).toISOString() + '"',
+        '"' + (l.photoDataUrl ? "YES" : "NO") + '"',
+        '"' + l.source + '"',
+        '"' + (l.isDuplicate ? "DUPLICATE" : "VALID") + '"',
+        '"' + (l.cooldownCleared ? "YES" : "NO") + '"'
+      ];
+    });
+    const suffix =
+      historyViewMode === "daily"
+        ? "daily_" + selectedDateStr
+        : historyViewMode === "weekly"
+        ? "weekly_" + getWeekKey(selectedWeekMondayTs)
+        : "total_" + new Date().toISOString().slice(0, 10);
+
+    const csvContent = [headers.join(",")].concat(rows.map(function (r) { return r.join(","); })).join("\n");
+    downloadFile(csvContent, "membership_logs_" + suffix + ".csv", "text/csv");
+  }
+
+  async function exportPhotosZIP() {
+    const targetLogs = getLogsForCurrentPeriod();
+    const withPhotos = targetLogs.filter(function (l) { return !!l.photoDataUrl; });
+    if (!withPhotos.length) {
+      alert("No captured scan photos available in this period to export.");
+      return;
+    }
+    if (typeof JSZip === "undefined") {
+      alert("JSZip library is not loaded. Check your connection and try again.");
+      return;
+    }
+
+    const zipBtn = document.getElementById("btn-export-zip");
+    const originalText = zipBtn ? zipBtn.textContent : "ZIP Photos";
+    if (zipBtn) {
+      zipBtn.disabled = true;
+      zipBtn.textContent = "Zipping (" + withPhotos.length + ")...";
+    }
+
+    try {
+      const zip = new JSZip();
+      const usedNames = new Map();
+
+      withPhotos.forEach(function (item, idx) {
+        const base64Part = String(item.photoDataUrl).split(",")[1] || "";
+        const safeId = String(item.id || "SCAN").replace(/[^A-Z0-9_-]/gi, "_");
+        const tsTag = new Date(item.timestamp).toISOString().replace(/[:.]/g, "-").slice(0, 19);
+        let fileName = "SCAN_" + safeId + "_" + tsTag + ".jpg";
+
+        if (usedNames.has(fileName)) {
+          const n = usedNames.get(fileName) + 1;
+          usedNames.set(fileName, n);
+          fileName = "SCAN_" + safeId + "_" + tsTag + "_" + n + "_" + (idx + 1) + ".jpg";
+        } else {
+          usedNames.set(fileName, 1);
+        }
+
+        zip.file(fileName, base64Part, { base64: true });
+      });
+
+      const blob = await zip.generateAsync({ type: "blob" });
+      const suffix =
+        historyViewMode === "daily"
+          ? "daily_" + selectedDateStr
+          : historyViewMode === "weekly"
+          ? "weekly_" + getWeekKey(selectedWeekMondayTs)
+          : "total_" + new Date().toISOString().slice(0, 10);
+      downloadFile(blob, "scan_photos_" + suffix + ".zip", "application/zip");
+    } catch (err) {
+      alert("Failed to create ZIP archive: " + err);
+    } finally {
+      if (zipBtn) {
+        zipBtn.disabled = false;
+        zipBtn.textContent = originalText;
+      }
+    }
+  }
+
+  function exportJSONBackup() {
+    if (!logs.length) return alert("No logs to backup.");
+    const dataStr = JSON.stringify({ exportedAt: new Date().toISOString(), settings: settings, logs: logs }, null, 2);
+    downloadFile(dataStr, "membership_backup_" + new Date().toISOString().slice(0, 10) + ".json", "application/json");
+  }
+
+  function downloadFile(content, filename, mime) {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function formatDateTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function playBeep(isSuccess) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isSuccess ? "sine" : "sawtooth";
+      osc.frequency.setValueAtTime(isSuccess ? 880 : 240, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (isSuccess ? 0.14 : 0.35));
+    } catch (e) {}
+  }
+</script>
+</body>
+</html>
