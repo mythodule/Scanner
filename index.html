@@ -173,23 +173,33 @@
 
         <!-- BATCH MODE INPUT CARD -->
         <div id="panel-batch" class="hidden bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-xl">
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <label for="batch-id-textarea" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Paste IDs (Lines, Commas, or Spaces)
+              Paste Text or Scanner Logs
             </label>
-            <button
-              id="load-batch-sample-btn"
-              type="button"
-              class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/70 transition"
-            >
-              Load Sample List
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="clean-extract-btn"
+                type="button"
+                class="text-[11px] px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/30 font-medium transition"
+                title="Replace noisy log text with clean extracted IDs"
+              >
+                Clean &amp; Extract IDs
+              </button>
+              <button
+                id="load-batch-sample-btn"
+                type="button"
+                class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/70 transition"
+              >
+                Sample Log
+              </button>
+            </div>
           </div>
 
           <textarea
             id="batch-id-textarea"
             rows="6"
-            placeholder="Paste text containing IDs, e.g.:&#10;ID0710000238006&#10;ID0993000126386&#10;ID0845000991204"
+            placeholder="Paste raw text or scanner logs, e.g.:&#10;15 Dec 2026, 11:44:33 • Camera&#10;⋮&#10;ID0993000126307Valid"
             spellcheck="false"
             class="w-full bg-zinc-950 border border-zinc-700 focus:border-white focus:ring-2 focus:ring-white/15 rounded-xl p-3.5 text-sm font-mono text-white placeholder-zinc-600 outline-none transition resize-y"
           >ID0710000238006
@@ -200,16 +210,16 @@ ID0993000126386</textarea>
               <input id="dedupe-checkbox" type="checkbox" checked class="rounded bg-zinc-950 border-zinc-700 text-white focus:ring-0" />
               <span>Remove duplicate IDs</span>
             </label>
-            <span id="batch-count-badge" class="font-medium text-zinc-200 bg-zinc-800 px-2.5 py-0.5 rounded-full">
-              2 IDs detected
+            <span id="batch-count-badge" class="font-medium text-emerald-300 bg-emerald-950/70 border border-emerald-800/60 px-2.5 py-0.5 rounded-full">
+              Extracted 2 clean IDs
             </span>
           </div>
 
-          <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               id="download-zip-btn"
               type="button"
-              class="w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-sm flex items-center justify-center gap-2 transition shadow-md active:scale-[0.99]"
+              class="sm:col-span-2 w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-sm flex items-center justify-center gap-2 transition shadow-md active:scale-[0.99]"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
@@ -218,11 +228,25 @@ ID0993000126386</textarea>
             </button>
 
             <button
+              id="copy-clean-ids-btn"
+              type="button"
+              class="w-full py-3 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-xs sm:text-sm border border-zinc-700 flex items-center justify-center gap-1.5 transition"
+              title="Copy clean extracted IDs to clipboard"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Copy IDs
+            </button>
+          </div>
+
+          <div class="mt-2 flex justify-end">
+            <button
               id="clear-batch-btn"
               type="button"
-              class="w-full py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-sm border border-zinc-700 flex items-center justify-center gap-2 transition"
+              class="text-xs text-zinc-400 hover:text-zinc-200 underline underline-offset-4 transition"
             >
-              Clear List
+              Clear list
             </button>
           </div>
         </div>
@@ -802,18 +826,47 @@ ID0993000126386</textarea>
     }
 
     /**
-     * Parse Batch Text Input into array of IDs
+     * Smart ID Extraction Parser
+     * Extracts clean member IDs (e.g. ID0993000126307) from raw pasted camera/scanner logs,
+     * stripping dates, timestamps, bullets, "• Camera", "⋮", and glued "Valid" suffixes.
+     */
+    function extractMemberIds(rawText, shouldDedupe = true) {
+      const text = String(rawText || '');
+      if (!text.trim()) return [];
+
+      // 1. Primary extraction: match explicit ID + 6 or more digits (handles glued suffixes like ID0993000126307Valid)
+      const idPatternMatches = text.match(/ID\d{6,}/gi);
+      let extracted = [];
+
+      if (idPatternMatches && idPatternMatches.length > 0) {
+        extracted = idPatternMatches.map((m) => m.toUpperCase());
+      } else {
+        // 2. Fallback extraction for custom IDs without an "ID" prefix:
+        // Strip common log noise (timestamps, dates, bullets, "• Camera", "⋮", and trailing "Valid")
+        const cleanedText = text
+          .replace(/\b\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}\b/g, ' ') // e.g., 15 Dec 2026
+          .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ') // e.g., 11:44:33
+          .replace(/•\s*Camera/gi, ' ')
+          .replace(/[•⋮|,;]+/g, ' ')
+          .replace(/valid\b/gi, ' ');
+
+        extracted = cleanedText
+          .split(/\s+/)
+          .map((token) => token.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, ''))
+          .filter((token) => token.length >= 4 && /\d/.test(token));
+      }
+
+      if (shouldDedupe) {
+        return Array.from(new Set(extracted));
+      }
+      return extracted;
+    }
+
+    /**
+     * Parse Batch Text Input into array of clean IDs
      */
     function parseBatchIds(rawText) {
-      const tokens = (rawText || '')
-        .split(/[\r\n,\t\s;]+/)
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0);
-
-      if (state.dedupe) {
-        return Array.from(new Set(tokens));
-      }
-      return tokens;
+      return extractMemberIds(rawText, state.dedupe);
     }
 
     /**
@@ -833,13 +886,13 @@ ID0993000126386</textarea>
       const gridStatus = document.getElementById('batch-grid-status');
       const grid = document.getElementById('batch-cards-grid');
 
-      countBadge.textContent = `${ids.length} ID${ids.length === 1 ? '' : 's'} detected`;
-      gridStatus.textContent = ids.length === 0 ? 'No IDs entered' : `Showing ${ids.length} card${ids.length === 1 ? '' : 's'}`;
+      countBadge.textContent = `Extracted ${ids.length} clean ID${ids.length === 1 ? '' : 's'}`;
+      gridStatus.textContent = ids.length === 0 ? 'No valid IDs detected' : `Showing ${ids.length} clean card${ids.length === 1 ? '' : 's'}`;
 
       if (ids.length === 0) {
         grid.innerHTML = `
           <div class="col-span-full rounded-2xl border border-dashed border-zinc-800 p-10 text-center text-sm text-zinc-500">
-            Paste one or more member IDs in the text box on the left to generate cards.
+            Paste one or more member IDs or scanner logs in the text box on the left to generate clean barcode cards.
           </div>
         `;
         return;
@@ -938,24 +991,22 @@ ID0993000126386</textarea>
         panelBatch.classList.remove('hidden');
         panelSingle.classList.add('hidden');
         previewBatch.classList.remove('hidden');
-        previewBatch.classList.add('flex');
-        previewSingle.classList.add('hidden');
-        renderBatchPreview();
-      }
-    }
-
-    /**
-     * Wire up all DOM event listeners
-     */
-    document.addEventListener('DOMContentLoaded', () => {
-      // Mode Tabs
-      document.getElementById('tab-single').addEventListener('click', () => setMode('single'));
-      document.getElementById('tab-batch').addEventListener('click', () => setMode('batch'));
-
-      // Single ID Input
+      // Single ID Input (automatically extracts clean ID if a noisy log snippet is pasted)
       const singleInput = document.getElementById('single-id-input');
+      const singleValidationMsg = document.getElementById('single-validation-msg');
       singleInput.addEventListener('input', (e) => {
-        state.singleId = e.target.value;
+        const rawVal = e.target.value;
+        const extracted = extractMemberIds(rawVal, true);
+
+        if (extracted.length > 0 && (/Camera|Valid|⋮|\d{2}:\d{2}/i.test(rawVal) || /ID\d{6,}Valid/i.test(rawVal))) {
+          singleInput.value = extracted[0];
+          state.singleId = extracted[0];
+          singleValidationMsg.textContent = `Extracted clean ID: ${extracted[0]}`;
+        } else {
+          const cleanedSingle = rawVal.replace(/valid$/i, '').trim();
+          state.singleId = cleanedSingle;
+          singleValidationMsg.textContent = 'Updates barcode card live as you type.';
+        }
         renderSinglePreview();
       });
 
@@ -965,6 +1016,7 @@ ID0993000126386</textarea>
           const val = btn.getAttribute('data-preset');
           singleInput.value = val;
           state.singleId = val;
+          singleValidationMsg.textContent = 'Updates barcode card live as you type.';
           renderSinglePreview();
         });
       });
@@ -973,6 +1025,7 @@ ID0993000126386</textarea>
       document.getElementById('clear-single-btn').addEventListener('click', () => {
         singleInput.value = '';
         state.singleId = '';
+        singleValidationMsg.textContent = 'Updates barcode card live as you type.';
         renderSinglePreview();
         singleInput.focus();
       });
@@ -1018,13 +1071,71 @@ ID0993000126386</textarea>
         renderBatchPreview();
       });
 
-      // Load Batch Sample List
+      // Clean & Extract IDs Button (replaces noisy log text in textarea with clean IDs)
+      document.getElementById('clean-extract-btn').addEventListener('click', () => {
+        const ids = parseBatchIds(batchTextarea.value);
+        if (ids.length === 0) {
+          showToast('No member IDs found to extract.', 'error');
+          return;
+        }
+        const cleanedList = ids.join('\n');
+        batchTextarea.value = cleanedList;
+        state.batchRawText = cleanedList;
+        renderBatchPreview();
+        showToast(`Extracted ${ids.length} clean ID${ids.length === 1 ? '' : 's'}`);
+      });
+
+      // Copy Clean IDs Button
+      document.getElementById('copy-clean-ids-btn').addEventListener('click', () => {
+        const ids = parseBatchIds(batchTextarea.value);
+        if (ids.length === 0) {
+          showToast('No clean IDs to copy.', 'error');
+          return;
+        }
+        const textToCopy = ids.join('\n');
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = textToCopy;
+        tempTextarea.style.position = 'fixed';
+        tempTextarea.style.opacity = '0';
+        document.body.appendChild(tempTextarea);
+        tempTextarea.select();
+        try {
+          document.execCommand('copy');
+          showToast(`Copied ${ids.length} clean ID${ids.length === 1 ? '' : 's'}`);
+        } catch (err) {
+          showToast('Failed to copy IDs.', 'error');
+        } finally {
+          document.body.removeChild(tempTextarea);
+        }
+      });
+
+      // Load Batch Sample Log
       document.getElementById('load-batch-sample-btn').addEventListener('click', () => {
-        const sampleText = 'ID0710000238006\nID0993000126386\nID0845000991204\nID0612000478910';
+        const sampleText = [
+          '15 Dec 2026, 11:44:33 • Camera',
+          '⋮',
+          'ID0993000126307Valid',
+          '',
+          '15 Dec 2026, 11:28:58 • Camera',
+          '⋮',
+          'ID0993000126313Valid',
+          '',
+          '15 Dec 2026, 11:17:13 • Camera',
+          '⋮',
+          'ID0993000105880Valid',
+          '',
+          '15 Dec 2026, 11:15:52 • Camera',
+          '⋮',
+          'ID0993000105879Valid',
+          '',
+          '15 Dec 2026, 11:15:43 • Camera',
+          '⋮',
+          'ID0993000126312',
+        ].join('\n');
         batchTextarea.value = sampleText;
         state.batchRawText = sampleText;
         renderBatchPreview();
-        showToast('Loaded 4 sample IDs');
+        showToast('Loaded sample log — extracted 5 clean IDs');
       });
 
       // Clear Batch List
