@@ -991,6 +991,19 @@ ID0993000126386</textarea>
         panelBatch.classList.remove('hidden');
         panelSingle.classList.add('hidden');
         previewBatch.classList.remove('hidden');
+        previewSingle.classList.add('hidden');
+        renderBatchPreview();
+      }
+    }
+
+    /**
+     * Wire up DOM Event Listeners after document loads
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      // Mode Tabs
+      document.getElementById('tab-single').addEventListener('click', () => setMode('single'));
+      document.getElementById('tab-batch').addEventListener('click', () => setMode('batch'));
+
       // Single ID Input (automatically extracts clean ID if a noisy log snippet is pasted)
       const singleInput = document.getElementById('single-id-input');
       const singleValidationMsg = document.getElementById('single-validation-msg');
